@@ -1,0 +1,10 @@
+{
+  "baseCurrencyCode":"NGN",
+  "accounts":[{"id":"cash","code":"1000","name":"Cash","type":"ASSET"},{"id":"capital","code":"3000","name":"Capital","type":"EQUITY"}],
+  "journalEntries":[{"id":"j-night","journalNumber":"JRN-NIGHT","status":"POSTED","transactionDate":"2025-10-06T02:00:00.000Z","createdAt":"2025-10-06T02:00:00.000Z","postedAt":"2025-10-06T02:00:00.000Z","branch":{"timeZone":"Africa/Lagos"},"lines":[{"accountId":"cash","baseDebit":"500.000000","baseCredit":"0"},{"accountId":"capital","baseDebit":"0","baseCredit":"500.000000"}]}],
+  "invoices":[],"invoiceItems":[],"supplierInvoices":[],
+  "supplierPayments":[{"id":"sp1","supplierId":"s1","paymentReference":"PAY-1","paymentDate":"2025-10-06T12:00:00.000Z","baseAmount":"750.000000"},{"id":"sp2","supplierId":"s1","paymentReference":"PAY-2","paymentDate":"2025-10-07T12:00:00.000Z","baseAmount":"750.000000"}],
+  "stockMovements":[],"bankTransactions":[{"id":"bt1","transactionDate":"2025-10-06T12:00:00.000Z","description":"Unmatched deposit","amount":"500","currencyCode":"NGN","status":"UNMATCHED"}],"bankAccounts":[],
+  "exchangeRates":[{"fromCurrencyCode":"USD","toCurrencyCode":"NGN","rate":"1500","effectiveAt":"2025-10-01T00:00:00.000Z"},{"fromCurrencyCode":"USD","toCurrencyCode":"NGN","rate":"2400","effectiveAt":"2025-10-02T00:00:00.000Z"}],
+  "taxConfigurations":[],"approvals":[],"currencies":[{"code":"NGN","decimalPlaces":2}]
+}

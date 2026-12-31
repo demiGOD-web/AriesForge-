@@ -1,0 +1,40 @@
+import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { ConfigModule } from '@nestjs/config';
+import { DatabaseModule } from './database/database.module';
+import { AuthModule } from './auth/auth.module';
+import { BranchesModule } from './branches/branches.module';
+import { CustomersModule } from './customers/customers.module';
+import { ProductsModule } from './products/products.module';
+import { TenantModule } from './tenant/tenant.module';
+import { UsersModule } from './users/users.module';
+import { AccountingModule } from './accounting/accounting.module';
+import { BankingModule } from './banking/banking.module';
+import { ReceivablesModule } from './receivables/receivables.module';
+import { QualityModule } from './quality/quality.module';
+import { CrmModule } from './crm/crm.module';
+import { FleetModule } from './fleet/fleet.module';
+import { MaintenanceModule } from './maintenance/maintenance.module';
+import { ShiftsModule } from './shifts/shifts.module';
+import { InventoryModule } from './inventory/inventory.module';
+import { NumberingModule } from './numbering/numbering.module';
+import { RecipesModule } from './recipes/recipes.module';
+import { ProductionModule } from './production/production.module';
+import { LotsModule } from './lots/lots.module';
+import { TransfersModule } from './transfers/transfers.module';
+import { InvoicesModule } from './invoices/invoices.module';
+import { ExchangeRatesModule } from './exchange-rates/exchange-rates.module';
+import { ProcurementModule } from './procurement/procurement.module';
+import { SalesModule } from './sales/sales.module';
+import { AuditModule } from './audit/audit.module';
+import { PayrollModule } from './payroll/payroll.module';
+import { HealthModule } from './health/health.module';
+import { PlatformModule } from './platform/platform.module';
+import { AiClientModule } from './common/ai/ai-client.module';
+import { AssistantModule } from './assistant/assistant.module';
+import { LegalModule } from './legal/legal.module';
+import { SyncModule } from './sync/sync.module';
+
+@Module({ imports: [ConfigModule.forRoot({ isGlobal: true }), ThrottlerModule.forRoot([{ ttl: 60_000, limit: 60 }]), DatabaseModule, AuthModule, BranchesModule, CustomersModule, ProductsModule, TenantModule, UsersModule, AccountingModule, BankingModule, ReceivablesModule, QualityModule, CrmModule, FleetModule, MaintenanceModule, ShiftsModule, InventoryModule, NumberingModule, RecipesModule, ProductionModule, LotsModule, TransfersModule, InvoicesModule, ExchangeRatesModule, ProcurementModule, SalesModule, AuditModule, PayrollModule, HealthModule, AiClientModule, PlatformModule, AssistantModule, LegalModule, SyncModule], providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }] })
+export class AppModule {}

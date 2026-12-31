@@ -1,0 +1,47 @@
+{
+  "name": "AriesForge",
+  "version": 1,
+  "note": "The shared look. The web app keeps these values as CSS variables in frontend/styles/app.css; the desktop app reads this file. frontend/server/theme-tokens.test.js fails if the two drift apart. Change a colour in both places, then run the frontend tests.",
+  "light": {
+    "bg": "#F3F6FA",
+    "surface": "#FFFFFF",
+    "surface2": "#F8FAFD",
+    "hover": "#EAF1FC",
+    "ink": "#17243A",
+    "muted": "#637187",
+    "line": "#DCE4EF",
+    "track": "#E7EDF5",
+    "primary": "#0B2065",
+    "primary-strong": "#08184A",
+    "on-primary": "#FFFFFF"
+  },
+  "dark": {
+    "bg": "#101A17",
+    "surface": "#18231F",
+    "surface2": "#1F2D27",
+    "hover": "#26342E",
+    "ink": "#E8F0EB",
+    "muted": "#A5B5AC",
+    "line": "#30423A",
+    "line-strong": "#3E5248",
+    "track": "#2A3A33",
+    "primary": "#6AA3F5",
+    "primary-strong": "#8DB9F8",
+    "on-primary": "#08203F"
+  },
+  "status": {
+    "ok": "#16A34A",
+    "warn": "#D97706",
+    "warn-text": "#B45A00",
+    "info": "#2563EB",
+    "danger": "#DC2626",
+    "neutral": "#64748B",
+    "violet": "#7C3AED",
+    "teal": "#0E7490",
+    "toast": "#111827"
+  },
+  "shape": {
+    "radius": 6,
+    "radius-large": 10
+  }
+}

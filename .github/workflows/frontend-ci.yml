@@ -1,0 +1,37 @@
+name: AriesForge frontend CI
+
+on:
+  push:
+    paths: ['web/**', 'ariesforge-theme.json', '.github/workflows/frontend-ci.yml']
+  pull_request:
+    paths: ['web/**', 'ariesforge-theme.json', '.github/workflows/frontend-ci.yml']
+
+# Least privilege: these jobs only read the repository.
+permissions:
+  contents: read
+
+# A newer push to the same branch cancels the older run.
+concurrency:
+  group: frontend-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: TypeScript validation and production build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --ignore-scripts
+      - name: TypeScript check and production build
+        run: npm run build

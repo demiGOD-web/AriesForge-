@@ -1,0 +1,492 @@
+/* ============================================================================
+   AriesForge Desktop Mode — inspired by the original #mbar / #mbcal / dock
+   Active only when Settings -> Layout theme = Desktop.
+   ============================================================================ */
+
+.desk-root {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow-x: hidden;
+  background:
+    radial-gradient(circle at 18% 22%, rgba(106, 163, 245, 0.28), transparent 45%),
+    radial-gradient(circle at 82% 78%, rgba(217, 119, 6, 0.2), transparent 48%),
+    linear-gradient(135deg, var(--primary) 0%, #07133b 100%);
+}
+
+:root[data-theme="dark"] .desk-root {
+  background:
+    radial-gradient(circle at 20% 18%, rgba(106, 163, 245, 0.16), transparent 45%),
+    radial-gradient(circle at 80% 80%, rgba(16, 185, 129, 0.12), transparent 45%),
+    linear-gradient(135deg, #0b1620 0%, #08120f 100%);
+}
+
+/* ---- Top Menu Bar ---- */
+.desk-menubar {
+  position: sticky;
+  top: 0;
+  z-index: 60;
+  height: 34px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: rgba(11, 32, 101, 0.86);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+  font-size: 13px;
+}
+
+:root[data-theme="dark"] .desk-menubar {
+  background: rgba(16, 26, 23, 0.88);
+}
+
+.desk-mb-left,
+.desk-mb-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.desk-mb-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 5px;
+  color: #ffffff;
+  white-space: nowrap;
+}
+
+.desk-mb-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  background: #ffffff;
+  color: var(--primary);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.desk-mb-nav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.desk-mb-nav::-webkit-scrollbar {
+  display: none;
+}
+
+.desk-mb-btn {
+  border: 0;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.88);
+  padding: 3px 9px;
+  border-radius: 5px;
+  font-size: 12.5px;
+  cursor: pointer;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.desk-mb-btn:hover,
+.desk-mb-btn.active {
+  background: rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+}
+
+.desk-mb-select {
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+  border-radius: 5px;
+  padding: 2px 7px;
+  font-size: 12px;
+  outline: none;
+  max-width: 170px;
+}
+
+.desk-mb-select option {
+  color: #17243a;
+  background: #ffffff;
+}
+
+.desk-clock {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.92;
+  white-space: nowrap;
+  padding: 0 4px;
+}
+
+/* ---- Desktop Stage & Date Widget ---- */
+.desk-stage {
+  flex: 1;
+  position: relative;
+  padding: 18px 20px 104px;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+}
+
+.desk-cal {
+  position: fixed;
+  right: 26px;
+  top: 56px;
+  width: 132px;
+  padding: 14px 0;
+  border-radius: 16px;
+  text-align: center;
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.13);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.desk-cal-day {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #ffc94a;
+  text-transform: uppercase;
+}
+
+.desk-cal-num {
+  font-size: 48px;
+  font-weight: 300;
+  line-height: 1.08;
+}
+
+.desk-cal-month {
+  font-size: 12px;
+  opacity: 0.9;
+}
+
+/* ---- Floating App Window ---- */
+.desk-window {
+  position: relative;
+  z-index: 5;
+  width: 100%;
+  max-width: 1180px;
+  min-height: calc(100vh - 156px);
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 28px 70px rgba(3, 8, 28, 0.48);
+  overflow: hidden;
+  transition: max-width 0.18s ease, min-height 0.18s ease;
+}
+
+.desk-window.maximized {
+  max-width: none;
+  min-height: calc(100vh - 128px);
+}
+
+.desk-titlebar {
+  height: 38px;
+  padding: 0 14px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  display: grid;
+  grid-template-columns: 76px 1fr 76px;
+  align-items: center;
+  gap: 8px;
+  user-select: none;
+}
+
+.desk-lights {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.desk-light {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+.desk-light-red {
+  background: #ff5f57;
+}
+
+.desk-light-amber {
+  background: #febc2e;
+}
+
+.desk-light-green {
+  background: #28c840;
+}
+
+.desk-win-title {
+  text-align: center;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.desk-win-meta {
+  text-align: right;
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.desk-win-body {
+  flex: 1;
+  padding: 20px 24px 28px;
+  overflow-y: auto;
+}
+
+/* ---- Minimized / Show Desktop Banner ---- */
+.desk-empty-desktop {
+  position: relative;
+  z-index: 5;
+  margin-top: 14vh;
+  text-align: center;
+  color: #ffffff;
+}
+
+.desk-empty-desktop h2 {
+  margin: 0 0 8px;
+  font-size: 24px;
+  font-weight: 600;
+}
+
+.desk-empty-desktop p {
+  margin: 0 0 18px;
+  opacity: 0.85;
+}
+
+/* ---- Bottom Dock ---- */
+.desk-dock-wrap {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 12px;
+  display: flex;
+  justify-content: center;
+  padding: 0 12px;
+  z-index: 55;
+  pointer-events: none;
+}
+
+.desk-dock {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.2);
+  backdrop-filter: blur(22px) saturate(1.2);
+  -webkit-backdrop-filter: blur(22px) saturate(1.2);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  box-shadow: 0 14px 36px rgba(3, 8, 28, 0.42);
+  overflow-x: auto;
+  max-width: 100%;
+  scrollbar-width: none;
+}
+
+.desk-dock::-webkit-scrollbar {
+  display: none;
+}
+
+.desk-dock-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px;
+  border-radius: 12px;
+  color: #ffffff;
+  font-size: 10.5px;
+  font-weight: 500;
+  min-width: 56px;
+  transition: background 0.14s ease, transform 0.14s ease;
+}
+
+.desk-dock-item:hover {
+  background: rgba(255, 255, 255, 0.2);
+  transform: translateY(-3px);
+}
+
+.desk-dock-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(180deg, #ffffff 0%, #eaf0fa 100%);
+  color: var(--primary);
+  box-shadow: 0 4px 12px rgba(3, 8, 28, 0.32);
+}
+
+:root[data-theme="dark"] .desk-dock-icon {
+  background: linear-gradient(180deg, #273730 0%, #192420 100%);
+  color: var(--primary);
+}
+
+.desk-dock-item.active .desk-dock-icon {
+  outline: 2px solid #ffc94a;
+  outline-offset: 1px;
+}
+
+.desk-dock-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #ffc94a;
+  opacity: 0;
+}
+
+.desk-dock-item.active .desk-dock-dot {
+  opacity: 1;
+}
+
+/* ---- Settings Theme Picker Cards ---- */
+.theme-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 14px;
+}
+
+.theme-card {
+  text-align: left;
+  padding: 16px;
+  border-radius: var(--radius-lg);
+  border: 2px solid var(--line);
+  background: var(--surface);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  transition: border-color 0.14s, background 0.14s;
+}
+
+.theme-card:hover {
+  background: var(--hover);
+}
+
+.theme-card.selected {
+  border-color: var(--primary);
+  background: var(--hover);
+}
+
+.theme-preview {
+  height: 86px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.theme-preview-classic {
+  display: grid;
+  grid-template-columns: 32% 1fr;
+}
+
+.theme-preview-side {
+  background: var(--surface);
+  border-right: 1px solid var(--line);
+  padding: 10px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.theme-preview-bar {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--line-strong);
+}
+
+.theme-preview-bar.accent {
+  background: var(--primary);
+  width: 75%;
+}
+
+.theme-preview-desktop {
+  background: linear-gradient(135deg, var(--primary), #07133b);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 0 12px 6px;
+}
+
+.theme-preview-mbar {
+  height: 12px;
+  margin: 0 -12px;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.theme-preview-win {
+  height: 46px;
+  border-radius: 6px;
+  background: var(--surface);
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.3);
+}
+
+.theme-preview-dock {
+  width: 60%;
+  height: 10px;
+  margin: 0 auto;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.35);
+}
+
+.theme-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.theme-card-desc {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+@media (max-width: 1120px) {
+  .desk-cal {
+    display: none;
+  }
+}
+
+@media (max-width: 860px) {
+  .desk-stage {
+    padding: 10px 10px 96px;
+  }
+  .desk-win-body {
+    padding: 14px;
+  }
+  .desk-mb-nav {
+    display: none;
+  }
+}

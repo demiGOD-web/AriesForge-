@@ -1,0 +1,2709 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum TenantStatus {
+  TRIAL
+  ACTIVE
+  SUSPENDED
+  CANCELLED
+}
+enum TenantEdition {
+  LITE
+  STANDARD
+  FULL
+}
+enum UserRole {
+  OWNER
+  ADMIN
+  MANAGER
+  ACCOUNTANT
+  STAFF
+}
+enum InvoiceStatus {
+  DRAFT
+  SENT
+  PARTIALLY_PAID
+  PAID
+  OVERDUE
+  VOID
+}
+enum TaxType {
+  VAT
+  GST
+  SALES_TAX
+  WITHHOLDING_TAX
+  EXCISE
+  CUSTOM
+}
+
+// Global ISO country registry. Country tax defaults are reference hints only;
+// legally applicable rates belong in effective-dated tenant tax configurations.
+model Country {
+  code                String   @id @db.VarChar(2) // ISO 3166-1 alpha-2
+  name                String
+  defaultCurrencyCode String?  @db.VarChar(3)
+  phoneDialCode       String?
+  defaultVatRate      Decimal? @db.Decimal(9, 6)
+  isActive            Boolean  @default(true)
+
+  defaultCurrency Currency? @relation("CountryDefaultCurrency", fields: [defaultCurrencyCode], references: [code], onDelete: Restrict)
+  tenantCountries TenantCountry[]
+  customers       Customer[]
+  employees       Employee[]
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model Currency {
+  code          String  @id @db.VarChar(3) // ISO 4217
+  name          String
+  symbol        String?
+  decimalPlaces Int     @default(2)
+  isActive      Boolean @default(true)
+
+  defaultForCountries Country[] @relation("CountryDefaultCurrency")
+  tenantBaseCurrencies Tenant[] @relation("TenantBaseCurrency")
+  tenantCountryOperatingCurrencies TenantCountry[] @relation("TenantCountryOperatingCurrency")
+  branchOperatingCurrencies Branch[] @relation("BranchOperatingCurrency")
+  invoiceCurrencies Invoice[] @relation("InvoiceCurrency")
+  invoiceBaseCurrencies Invoice[] @relation("InvoiceBaseCurrency")
+  exchangeRatesFrom ExchangeRate[] @relation("ExchangeFrom")
+  exchangeRatesTo   ExchangeRate[] @relation("ExchangeTo")
+  employeeSalaryCurrencies Employee[] @relation("EmployeeSalaryCurrency")
+  payrollRunCurrencies PayrollRun[] @relation("PayrollRunCurrency")
+  payrollRunBaseCurrencies PayrollRun[] @relation("PayrollRunBaseCurrency")
+}
+
+model Tenant {
+  id               String       @id @default(cuid())
+  name             String
+  slug             String       @unique
+  status           TenantStatus @default(TRIAL)
+  baseCurrencyCode String       @db.VarChar(3)
+  // Licensing. Written only by the platform-admin module (src/platform); evaluated by src/common/license.
+  edition            TenantEdition @default(STANDARD)
+  trialEndsAt        DateTime?
+  subscriptionEndsAt DateTime?
+  graceDays          Int           @default(7)
+  maxUsers           Int?
+  maxBranches        Int?
+  suspendedAt        DateTime?
+  suspendedReason    String?
+  /// Set by the platform console. Sessions (access tokens) issued before this moment stop working.
+  sessionsRevokedAt  DateTime?
+  /// Soft delete: the company is hidden and cannot sign in, but nothing is removed. Restore clears it.
+  deletedAt          DateTime?
+  deletedReason      String?
+  assistantEnabled Boolean @default(true)
+  assistantOwnerEnabled Boolean @default(true)
+  assistantMonthlyMessages Int?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  baseCurrency Currency @relation("TenantBaseCurrency", fields: [baseCurrencyCode], references: [code], onDelete: Restrict)
+  countries    TenantCountry[]
+  memberships  TenantMembership[]
+  branches     Branch[]
+  products     Product[]
+  productVariants ProductVariant[]
+  recipes Recipe[]
+  recipeLines RecipeLine[]
+  productionRuns ProductionRun[]
+  productionRunLines ProductionRunLine[]
+  stockLots StockLot[]
+  stockTransfers StockTransfer[]
+  stockTransferLines StockTransferLine[]
+  stockTransferLots StockTransferLot[]
+  goodsReceipts GoodsReceipt[]
+  goodsReceiptLines GoodsReceiptLine[]
+  tills Till[]
+  tillSessions TillSession[]
+  tillSessionCounts TillSessionCount[]
+  tillCashMovements TillCashMovement[]
+  sales Sale[]
+  saleLines SaleLine[]
+  salePayments SalePayment[]
+  saleReturns SaleReturn[]
+  saleReturnLines SaleReturnLine[]
+  documentSequences DocumentSequence[]
+  customers    Customer[]
+  invoices     Invoice[]
+  taxConfigurations TaxConfiguration[]
+  exchangeRates ExchangeRate[]
+  accounts Account[]
+  accountMappings AccountMapping[]
+  accountingSetting AccountingSetting?
+  journalEntries JournalEntry[]
+  assistantJournalProposals AssistantJournalProposal[]
+  warehouses Warehouse[]
+  stockMovements StockMovement[]
+  suppliers Supplier[]
+  purchaseOrders PurchaseOrder[]
+  approvalRequests ApprovalRequest[]
+  auditLogs AuditLog[]
+  employees Employee[]
+  payrollRuns PayrollRun[]
+  supplierInvoices SupplierInvoice[]
+  supplierPayments SupplierPayment[]
+  bankAccounts BankAccount[]
+  bankTransactions BankTransaction[]
+  aiUsage TenantAiUsage[]
+  legalAcceptances LegalAcceptance[] @relation("LegalAcceptanceTenant")
+  syncChanges SyncChange[]
+  syncCounter SyncCounter?
+  syncCountReviews SyncCountReview[]
+  membershipLocations MembershipLocation[]
+  countPolicy CountPolicy?
+  countSheets CountSheet[]
+  countSheetLines CountSheetLine[]
+
+  @@index([status])
+  bankReconciliations BankReconciliation[]
+  customerPayments CustomerPayment[]
+  ccpPoints CcpPoint[]
+  ccpChecks CcpCheck[]
+  coldUnits ColdUnit[]
+  tempLogs TempLog[]
+  instruments Instrument[]
+  calibrations Calibration[]
+  productSpecs ProductSpec[]
+  crmLeads CrmLead[]
+  crmTasks CrmTask[]
+  vehicles Vehicle[]
+  routes Route[]
+  routeStops RouteStop[]
+  deliveries Delivery[]
+  deliveryStops DeliveryStop[]
+  fuelLogs FuelLog[]
+  equipment Equipment[]
+  workOrders WorkOrder[]
+  shifts Shift[]
+  timesheets Timesheet[]
+  crmActivitys CrmActivity[]
+}
+
+model TenantCountry {
+  tenantId              String
+  countryCode           String @db.VarChar(2)
+  operatingCurrencyCode String? @db.VarChar(3)
+  isActive              Boolean @default(true)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  country Country @relation(fields: [countryCode], references: [code], onDelete: Restrict)
+  operatingCurrency Currency? @relation("TenantCountryOperatingCurrency", fields: [operatingCurrencyCode], references: [code], onDelete: Restrict)
+  branches Branch[]
+  taxConfigurations TaxConfiguration[]
+
+  @@id([tenantId, countryCode])
+  @@index([countryCode])
+}
+
+model Branch {
+  id                    String @id @default(cuid())
+  tenantId              String
+  countryCode           String @db.VarChar(2)
+  name                  String
+  code                  String
+  operatingCurrencyCode String @db.VarChar(3)
+  address               String?
+  city                  String?
+  postalCode            String?
+  timeZone              String? // IANA timezone, e.g. Africa/Lagos
+  isHeadOffice          Boolean @default(false)
+  isActive              Boolean @default(true)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  tenantCountry TenantCountry @relation(fields: [tenantId, countryCode], references: [tenantId, countryCode], onDelete: Restrict)
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  operatingCurrency Currency @relation("BranchOperatingCurrency", fields: [operatingCurrencyCode], references: [code], onDelete: Restrict)
+  invoices Invoice[]
+  sales Sale[]
+  journalEntries JournalEntry[]
+  assistantJournalProposals AssistantJournalProposal[]
+  warehouses Warehouse[]
+  purchaseOrders PurchaseOrder[]
+  employees Employee[]
+  payrollRuns PayrollRun[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@index([tenantId, countryCode])
+  customerPayments CustomerPayment[]
+}
+
+model User {
+  id           String @id @default(cuid())
+  email        String @unique
+  passwordHash String
+  firstName    String
+  lastName     String
+  isActive     Boolean @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  memberships TenantMembership[]
+  refreshTokens RefreshToken[]
+  passwordResetTokens PasswordResetToken[]
+  legalAcceptances LegalAcceptance[]
+}
+
+model TenantMembership {
+  id        String @id @default(cuid())
+  tenantId  String
+  userId    String
+  role      UserRole @default(STAFF)
+  /// The person's job (one of the 15 job roles of the apps, e.g. "Outlet Manager"). Decides what they may do with stock counts.
+  /// Checked against the list in code (src/sync/count-access.ts). Empty means no stock-count rights beyond sending counts.
+  jobRole   String? @db.VarChar(40)
+  isActive  Boolean @default(true)
+  /// Set when the platform console locks this person (isActive is also false then). Company admins cannot undo it.
+  lockedAt  DateTime?
+  lockedReason String? @db.VarChar(300)
+  /// Access tokens issued before this moment stop working.
+  sessionsRevokedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  locations MembershipLocation[]
+
+  @@unique([tenantId, userId])
+  @@unique([tenantId, id])
+  @@index([userId, isActive])
+}
+
+/// What an item is. A MATERIAL (raw material, packaging) is bought and consumed; a PRODUCT is made and sold.
+enum ItemKind {
+  MATERIAL
+  PRODUCT
+}
+
+model Product {
+  id          String @id @default(cuid())
+  tenantId    String
+  /// The item code (for example PRD-001). Generated from the company's number series when not supplied.
+  sku         String
+  name        String
+  description String?
+  kind        ItemKind @default(PRODUCT)
+  unit        String   @default("each")
+  category    String?
+  /// Which side of the business owns the item, for example Bakery or Confectionery.
+  wing        String?
+  barcode     String?
+  shelfLifeDays Int?
+  /// When true every unit sits in a lot (batch) with an expiry date, and issues take the earliest-expiring lot first.
+  tracksLots  Boolean @default(false)
+  minLevel    Decimal @default(0) @db.Decimal(20, 6)
+  reorderQty  Decimal @default(0) @db.Decimal(20, 6)
+  unitPrice   Decimal @default(0) @db.Decimal(20, 6)
+  costPrice   Decimal? @db.Decimal(20, 6)
+  /// The tax code (as set up in the company's tax rates) that applies when this item is sold. Empty: the country's single sales tax, if there is one.
+  salesTaxCode String? @db.VarChar(20)
+  isActive    Boolean @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  invoiceItems InvoiceItem[]
+  stockMovements StockMovement[]
+  purchaseOrderItems PurchaseOrderItem[]
+  countSheetLines CountSheetLine[]
+  variants ProductVariant[]
+  recipes Recipe[]
+  recipeLines RecipeLine[] @relation("RecipeLineMaterial")
+  productionRuns ProductionRun[]
+  productionRunLines ProductionRunLine[]
+  lots StockLot[]
+  transferLines StockTransferLine[]
+  saleLines SaleLine[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, sku])
+  @@unique([tenantId, barcode])
+  @@index([tenantId, name])
+  @@index([tenantId, kind])
+  specs ProductSpec[]
+}
+
+/// A size or version of a product (for example "8 inch"). Stock, prices and costs can differ per variant.
+model ProductVariant {
+  id        String   @id @default(cuid())
+  tenantId  String
+  productId String
+  label     String
+  barcode   String?
+  price     Decimal? @db.Decimal(20, 6)
+  cost      Decimal? @db.Decimal(20, 6)
+  sortOrder Int      @default(0)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [tenantId, productId], references: [tenantId, id], onDelete: Restrict)
+  stockMovements StockMovement[]
+  recipes Recipe[]
+  productionRuns ProductionRun[]
+  lots StockLot[]
+  transferLines StockTransferLine[]
+  purchaseOrderItems PurchaseOrderItem[]
+  saleLines SaleLine[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, productId, label])
+  @@unique([tenantId, barcode])
+  @@index([tenantId, productId])
+  specs ProductSpec[]
+}
+
+/// One counter per company and document kind (for example PURCHASE_ORDER). Numbers are issued inside the same
+/// transaction as the document, so they are gap-free and never repeat, even with many users at once.
+model DocumentSequence {
+  id        String   @id @default(cuid())
+  tenantId  String
+  key       String
+  prefix    String
+  padding   Int      @default(5)
+  /// The next number to hand out.
+  nextValue Int      @default(1)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, key])
+}
+
+model Customer {
+  id          String @id @default(cuid())
+  tenantId    String
+  name        String
+  email       String?
+  phone       String?
+  address     String?
+  city        String?
+  postalCode  String?
+  countryCode String? @db.VarChar(2)
+  taxNumber   String?
+  /// How much the customer may owe on account sales, in the company's base currency. Empty: no credit, so nothing can be sold on account.
+  creditLimit Decimal? @db.Decimal(20, 6)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  country Country? @relation(fields: [countryCode], references: [code], onDelete: Restrict)
+  invoices Invoice[]
+  sales Sale[]
+  payments CustomerPayment[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, name])
+  @@index([tenantId, email])
+  crmLeads CrmLead[]
+}
+
+model ExchangeRate {
+  id               String @id @default(cuid())
+  tenantId         String
+  fromCurrencyCode String @db.VarChar(3)
+  toCurrencyCode   String @db.VarChar(3)
+  rate             Decimal @db.Decimal(24, 12) // units of to-currency per 1 from-currency
+  effectiveAt      DateTime
+  source           String?
+  createdAt        DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  fromCurrency Currency @relation("ExchangeFrom", fields: [fromCurrencyCode], references: [code], onDelete: Restrict)
+  toCurrency Currency @relation("ExchangeTo", fields: [toCurrencyCode], references: [code], onDelete: Restrict)
+
+  @@index([tenantId, fromCurrencyCode, toCurrencyCode, effectiveAt])
+}
+
+model TaxConfiguration {
+  id          String @id @default(cuid())
+  tenantId    String
+  countryCode String @db.VarChar(2)
+  name        String
+  taxCode     String
+  taxType     TaxType
+  /// In percent: 7.5 means 7.5 percent (the same way as Country.defaultVatRate).
+  rate        Decimal @db.Decimal(12, 8)
+  effectiveFrom DateTime
+  effectiveTo   DateTime?
+  isActive    Boolean @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenantCountry TenantCountry @relation(fields: [tenantId, countryCode], references: [tenantId, countryCode], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, countryCode, taxCode, effectiveFrom])
+}
+
+model Invoice {
+  id                String @id @default(cuid())
+  tenantId          String
+  branchId          String
+  customerId        String
+  invoiceNumber     String
+  status            InvoiceStatus @default(DRAFT)
+  issueDate         DateTime @default(now())
+  dueDate           DateTime?
+  currencyCode      String @db.VarChar(3)
+  baseCurrencyCode  String @db.VarChar(3)
+  // Base-currency units per one invoice-currency unit.
+  exchangeRateToBase Decimal @db.Decimal(24, 12)
+  subtotal          Decimal @default(0) @db.Decimal(20, 6)
+  taxAmount         Decimal @default(0) @db.Decimal(20, 6)
+  total             Decimal @default(0) @db.Decimal(20, 6)
+  baseSubtotal      Decimal @default(0) @db.Decimal(20, 6)
+  baseTaxAmount     Decimal @default(0) @db.Decimal(20, 6)
+  baseTotal         Decimal @default(0) @db.Decimal(20, 6)
+  notes             String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
+  customer Customer @relation(fields: [tenantId, customerId], references: [tenantId, id], onDelete: Restrict)
+  currency Currency @relation("InvoiceCurrency", fields: [currencyCode], references: [code], onDelete: Restrict)
+  baseCurrency Currency @relation("InvoiceBaseCurrency", fields: [baseCurrencyCode], references: [code], onDelete: Restrict)
+  items InvoiceItem[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, invoiceNumber])
+  @@index([tenantId, branchId, issueDate])
+  @@index([tenantId, customerId])
+  @@index([tenantId, status])
+}
+
+model InvoiceItem {
+  id          String @id @default(cuid())
+  tenantId    String
+  invoiceId   String
+  productId   String?
+  productName String // immutable description snapshot
+  sku         String?
+  quantity    Decimal @db.Decimal(20, 6)
+  unitPrice   Decimal @db.Decimal(20, 6)
+  lineTotal   Decimal @db.Decimal(20, 6)
+
+  invoice Invoice @relation(fields: [tenantId, invoiceId], references: [tenantId, id], onDelete: Cascade)
+  product Product? @relation(fields: [tenantId, productId], references: [tenantId, id], onDelete: Restrict)
+
+  @@index([tenantId, invoiceId])
+  @@index([tenantId, productId])
+}
+
+
+// Double-entry accounting. Posted journals are immutable; corrections use
+// reversing entries so the audit trail and closed periods remain reproducible.
+model Account {
+  id        String   @id @default(cuid())
+  tenantId  String
+  code      String
+  name      String
+  type      AccountType
+  currencyCode String? @db.VarChar(3)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  journalLines JournalLine[]
+  mappings AccountMapping[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@index([tenantId, type, isActive])
+}
+
+enum AccountType {
+  ASSET
+  LIABILITY
+  EQUITY
+  REVENUE
+  EXPENSE
+}
+enum JournalStatus {
+  DRAFT
+  POSTED
+  REVERSED
+}
+
+model JournalEntry {
+  id          String @id @default(cuid())
+  tenantId    String
+  branchId    String
+  journalNumber String
+  transactionDate DateTime
+  description String
+  reference   String?
+  /// For journals made by the system from a document (TILL_SESSION, GOODS_RECEIPT, YEAR_END): which document. One journal per document.
+  sourceType  String? @db.VarChar(30)
+  sourceId    String?
+  /// A year-end closing journal. Reports leave these out unless asked.
+  isClosing   Boolean @default(false)
+  /// Set on the journal that cancels another one.
+  reversalOfId String?
+  status      JournalStatus @default(DRAFT)
+  postedAt    DateTime?
+  postedBy    String?
+  createdBy   String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
+  lines JournalLine[]
+  assistantProposal AssistantJournalProposal?
+  reversalOf JournalEntry? @relation("JournalReversal", fields: [tenantId, reversalOfId], references: [tenantId, id], onDelete: Restrict)
+  reversedBy JournalEntry? @relation("JournalReversal")
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, journalNumber])
+  @@unique([tenantId, sourceType, sourceId])
+  @@unique([tenantId, reversalOfId])
+  @@index([tenantId, branchId, transactionDate])
+  @@index([tenantId, status])
+}
+
+model JournalLine {
+  id          String @id @default(cuid())
+  tenantId    String
+  journalEntryId String
+  accountId   String
+  description String?
+  debit       Decimal @default(0) @db.Decimal(20, 6)
+  credit      Decimal @default(0) @db.Decimal(20, 6)
+  currencyCode String @db.VarChar(3)
+  exchangeRateToBase Decimal @default(1) @db.Decimal(24, 12)
+  baseDebit   Decimal @default(0) @db.Decimal(20, 6)
+  baseCredit  Decimal @default(0) @db.Decimal(20, 6)
+
+  journalEntry JournalEntry @relation(fields: [tenantId, journalEntryId], references: [tenantId, id], onDelete: Cascade)
+  account Account @relation(fields: [tenantId, accountId], references: [tenantId, id], onDelete: Restrict)
+
+  @@index([tenantId, journalEntryId])
+  @@index([tenantId, accountId])
+}
+
+
+enum AssistantJournalProposalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  EXPIRED
+}
+
+model AssistantJournalProposal {
+  id              String @id @default(cuid())
+  tenantId        String
+  proposerUserId  String
+  branchId        String
+  transactionDate DateTime
+  description     String
+  reference       String?
+  lines           Json
+  status          AssistantJournalProposalStatus @default(PENDING)
+  expiresAt       DateTime
+  approvedBy      String?
+  approvedAt      DateTime?
+  rejectedBy      String?
+  rejectedAt      DateTime?
+  journalEntryId  String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
+  journalEntry JournalEntry? @relation(fields: [tenantId, journalEntryId], references: [tenantId, id], onDelete: Restrict)
+  @@unique([tenantId, id])
+  @@unique([tenantId, journalEntryId])
+  @@index([tenantId, status, expiresAt])
+  @@index([tenantId, proposerUserId, createdAt])
+}
+
+enum LocationType {
+  BAKERY
+  OUTLET
+  WAREHOUSE
+  QC_WAREHOUSE
+  OTHER
+}
+
+/// A stock location: bakery, outlet, warehouse, quality-control warehouse or other.
+model Warehouse {
+  id        String @id @default(cuid())
+  tenantId  String
+  branchId  String
+  code      String
+  name      String
+  type      LocationType @default(WAREHOUSE)
+  /// The company's central warehouse (at most one; the service moves the flag).
+  isCentral Boolean @default(false)
+  zones     String[]
+  wings     String[]
+  isActive  Boolean @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
+  stockMovements StockMovement[]
+  productionRuns ProductionRun[]
+  lots StockLot[]
+  goodsReceipts GoodsReceipt[]
+  tills Till[]
+  sales Sale[]
+  transfersOut StockTransfer[] @relation("TransferFrom")
+  transfersIn StockTransfer[] @relation("TransferTo")
+  memberships MembershipLocation[]
+  countSheets CountSheet[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@index([tenantId, branchId])
+  ccpPoints CcpPoint[]
+  routesFrom Route[] @relation("RouteFrom")
+  routeStopsAt RouteStop[] @relation("RouteStopAt")
+  deliveriesFrom Delivery[] @relation("DeliveryFrom")
+  deliveryStopsAt DeliveryStop[] @relation("DeliveryStopAt")
+  equipment Equipment[] @relation("EquipmentAt")
+  shifts Shift[] @relation("ShiftAt")
+  coldUnits ColdUnit[]
+  instruments Instrument[]
+}
+
+enum StockMovementType {
+  OPENING
+  RECEIPT
+  ISSUE
+  TRANSFER_IN
+  TRANSFER_OUT
+  ADJUSTMENT
+}
+
+model StockMovement {
+  id          String @id @default(cuid())
+  tenantId    String
+  warehouseId String
+  productId   String
+  variantId   String?
+  lotId       String?
+  movementType StockMovementType
+  quantity    Decimal @db.Decimal(20, 6)
+  unitCost    Decimal? @db.Decimal(20, 6)
+  reference   String?
+  notes       String?
+  occurredAt  DateTime @default(now())
+  createdBy   String
+  createdAt   DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  warehouse Warehouse @relation(fields: [tenantId, warehouseId], references: [tenantId, id], onDelete: Restrict)
+  product Product @relation(fields: [tenantId, productId], references: [tenantId, id], onDelete: Restrict)
+  variant ProductVariant? @relation(fields: [tenantId, variantId], references: [tenantId, id], onDelete: Restrict)
+  lot StockLot? @relation(fields: [tenantId, lotId], references: [tenantId, id], onDelete: Restrict)
+
+  @@index([tenantId, lotId])
+  @@index([tenantId, warehouseId, occurredAt])
+  @@index([tenantId, productId, occurredAt])
+}
+
+
+// Procurement foundation. Purchase order lines preserve item/price snapshots.
+enum PurchaseOrderStatus {
+  DRAFT
+  APPROVED
+  PARTIALLY_RECEIVED
+  RECEIVED
+  CANCELLED
+}
+model Supplier {
+  id String @id @default(cuid())
+  tenantId String
+  /// SUP-01 style, from the company's number series. Empty only for suppliers created before step 4.
+  code String?
+  name String
+  email String?
+  phone String?
+  taxNumber String?
+  countryCode String? @db.VarChar(2)
+  address String?
+  /// Days from invoice date until payment is due; used to suggest a due date on bills.
+  paymentTermsDays Int?
+  isActive Boolean @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  purchaseOrders PurchaseOrder[]
+  supplierInvoices SupplierInvoice[]
+  supplierPayments SupplierPayment[]
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@index([tenantId, name])
+}
+model PurchaseOrder {
+  id String @id @default(cuid())
+  tenantId String
+  branchId String
+  supplierId String
+  orderNumber String
+  status PurchaseOrderStatus @default(DRAFT)
+  orderDate DateTime @default(now())
+  expectedDate DateTime?
+  currencyCode String @db.VarChar(3)
+  baseCurrencyCode String @db.VarChar(3)
+  exchangeRateToBase Decimal @db.Decimal(24,12)
+  subtotal Decimal @default(0) @db.Decimal(20,6)
+  taxAmount Decimal @default(0) @db.Decimal(20,6)
+  total Decimal @default(0) @db.Decimal(20,6)
+  baseTotal Decimal @default(0) @db.Decimal(20,6)
+  notes String?
+  createdBy String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
+  supplier Supplier @relation(fields: [tenantId, supplierId], references: [tenantId, id], onDelete: Restrict)
+  items PurchaseOrderItem[]
+  receipts GoodsReceipt[]
+  @@unique([tenantId, id])
+  @@unique([tenantId, orderNumber])
+  @@index([tenantId, status, orderDate])
+}
+model PurchaseOrderItem {
+  id String @id @default(cuid())
+  tenantId String
+  purchaseOrderId String
+  productId String?
+  variantId String?
+  productName String
+  sku String?
+  quantity Decimal @db.Decimal(20,6)
+  receivedQuantity Decimal @default(0) @db.Decimal(20,6)
+  unitPrice Decimal @db.Decimal(20,6)
+  lineTotal Decimal @db.Decimal(20,6)
+  purchaseOrder PurchaseOrder @relation(fields: [tenantId, purchaseOrderId], references: [tenantId, id], onDelete: Cascade)
+  product Product? @relation(fields: [tenantId, productId], references: [tenantId, id], onDelete: Restrict)
+  variant ProductVariant? @relation(fields: [tenantId, variantId], references: [tenantId, id], onDelete: Restrict)
+  receiptLines GoodsReceiptLine[]
+  @@unique([tenantId, id])
+  @@index([tenantId, purchaseOrderId])
+}
+
+/// Goods received against a purchase order. One order can have several (partial deliveries). Append-only.
+model GoodsReceipt {
+  id String @id @default(cuid())
+  tenantId String
+  /// GRN-00001, from the company's number series.
+  no String
+  purchaseOrderId String
+  warehouseId String
+  deliveryNote String?
+  notes String?
+  receivedAt DateTime
+  receivedBy String
+  createdAt DateTime @default(now())
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  purchaseOrder PurchaseOrder @relation(fields: [tenantId, purchaseOrderId], references: [tenantId, id], onDelete: Restrict)
+  warehouse Warehouse @relation(fields: [tenantId, warehouseId], references: [tenantId, id], onDelete: Restrict)
+  lines GoodsReceiptLine[]
+  @@unique([tenantId, id])
+  @@unique([tenantId, no])
+  @@index([tenantId, purchaseOrderId])
+}
+
+model GoodsReceiptLine {
+  id String @id @default(cuid())
+  tenantId String
+  receiptId String
+  purchaseOrderItemId String
+  productId String
+  variantId String?
+  quantity Decimal @db.Decimal(20,6)
+  /// Cost per unit in the company's base currency (order price times the order's exchange rate).
+  unitCost Decimal @db.Decimal(20,6)
+  /// Lot made by this line, for items that track lots.
+  lotId String?
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  receipt GoodsReceipt @relation(fields: [tenantId, receiptId], references: [tenantId, id], onDelete: Restrict)
+  orderItem PurchaseOrderItem @relation(fields: [tenantId, purchaseOrderItemId], references: [tenantId, id], onDelete: Restrict)
+  @@index([tenantId, receiptId])
+  @@index([tenantId, purchaseOrderItemId])
+}
+
+// Generic approvals and append-only audit events. Entity references are opaque IDs.
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+model ApprovalRequest {
+  id String @id @default(cuid())
+  tenantId String
+  entityType String
+  entityId String
+  requestedBy String
+  assignedTo String?
+  status ApprovalStatus @default(PENDING)
+  decisionBy String?
+  decisionAt DateTime?
+  decisionNote String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  @@unique([tenantId, id])
+  @@index([tenantId, status, createdAt])
+  @@index([tenantId, entityType, entityId])
+}
+model AuditLog {
+  id String @id @default(cuid())
+  tenantId String
+  actorUserId String?
+  action String
+  entityType String
+  entityId String?
+  metadata Json?
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime @default(now())
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  @@index([tenantId, createdAt])
+  @@index([tenantId, entityType, entityId])
+}
+
+
+// Payroll is intentionally parameter-driven. No statutory tax rate is
+// hard-coded: each tenant configures country-specific earnings/deductions
+// against effective-dated tax rules before running payroll.
+enum EmployeeStatus {
+  ACTIVE
+  INACTIVE
+  TERMINATED
+}
+enum PayrollRunStatus {
+  DRAFT
+  APPROVED
+  PAID
+  CANCELLED
+}
+enum PayrollLineType {
+  EARNING
+  DEDUCTION
+  EMPLOYER_CONTRIBUTION
+}
+model Employee {
+  id String @id @default(cuid())
+  tenantId String
+  branchId String
+  employeeNumber String
+  firstName String
+  lastName String
+  email String?
+  phone String?
+  countryCode String @db.VarChar(2)
+  jobTitle String?
+  hireDate DateTime
+  terminationDate DateTime?
+  salaryAmount Decimal @db.Decimal(20,6)
+  salaryCurrencyCode String @db.VarChar(3)
+  status EmployeeStatus @default(ACTIVE)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
+  country Country @relation(fields: [countryCode], references: [code], onDelete: Restrict)
+  salaryCurrency Currency @relation("EmployeeSalaryCurrency", fields: [salaryCurrencyCode], references: [code], onDelete: Restrict)
+  payrollLines PayrollLine[]
+  routesDriven Route[]
+  deliveriesDriven Delivery[]
+  shifts Shift[]
+  timesheets Timesheet[]
+  @@unique([tenantId, id])
+  @@unique([tenantId, employeeNumber])
+  @@index([tenantId, branchId, status])
+}
+model PayrollRun {
+  id String @id @default(cuid())
+  tenantId String
+  branchId String
+  runNumber String
+  periodStart DateTime
+  periodEnd DateTime
+  currencyCode String @db.VarChar(3)
+  baseCurrencyCode String @db.VarChar(3)
+  exchangeRateToBase Decimal @db.Decimal(24,12)
+  grossTotal Decimal @default(0) @db.Decimal(20,6)
+  deductionsTotal Decimal @default(0) @db.Decimal(20,6)
+  employerContributionsTotal Decimal @default(0) @db.Decimal(20,6)
+  netTotal Decimal @default(0) @db.Decimal(20,6)
+  baseNetTotal Decimal @default(0) @db.Decimal(20,6)
+  status PayrollRunStatus @default(DRAFT)
+  createdBy String
+  approvedBy String?
+  approvedAt DateTime?
+  paidBy String?
+  paidAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
+  currency Currency @relation("PayrollRunCurrency", fields: [currencyCode], references: [code], onDelete: Restrict)
+  baseCurrency Currency @relation("PayrollRunBaseCurrency", fields: [baseCurrencyCode], references: [code], onDelete: Restrict)
+  lines PayrollLine[]
+  @@unique([tenantId, id])
+  @@unique([tenantId, runNumber])
+  @@index([tenantId, branchId, periodStart, periodEnd])
+  @@index([tenantId, status, createdAt])
+}
+model PayrollLine {
+  id String @id @default(cuid())
+  tenantId String
+  payrollRunId String
+  employeeId String
+  employeeNumberSnapshot String
+  employeeNameSnapshot String
+  lineType PayrollLineType
+  code String
+  description String
+  amount Decimal @db.Decimal(20,6)
+  currencyCode String @db.VarChar(3)
+  baseAmount Decimal @db.Decimal(20,6)
+  createdAt DateTime @default(now())
+  payrollRun PayrollRun @relation(fields: [tenantId, payrollRunId], references: [tenantId, id], onDelete: Cascade)
+  employee Employee @relation(fields: [tenantId, employeeId], references: [tenantId, id], onDelete: Restrict)
+  @@index([tenantId, payrollRunId])
+  @@index([tenantId, employeeId])
+}
+
+
+model RefreshToken {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  userId    String
+  tenantId  String
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId, tenantId, revokedAt])
+  @@index([expiresAt])
+}
+
+
+model PasswordResetToken {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  userId    String
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId, usedAt])
+  @@index([expiresAt])
+}
+
+
+enum SupplierInvoiceStatus {
+  DRAFT
+  APPROVED
+  PARTIALLY_PAID
+  PAID
+  VOID
+}
+enum BankTransactionStatus {
+  UNMATCHED
+  MATCHED
+  RECONCILED
+  IGNORED
+}
+
+model SupplierInvoice {
+  id String @id @default(cuid())
+  tenantId String
+  supplierId String
+  purchaseOrderId String?
+  invoiceNumber String
+  supplierReference String?
+  invoiceDate DateTime
+  dueDate DateTime?
+  currencyCode String @db.VarChar(3)
+  baseCurrencyCode String @db.VarChar(3)
+  exchangeRateToBase Decimal @db.Decimal(24,12)
+  subtotal Decimal @db.Decimal(20,6)
+  taxAmount Decimal @default(0) @db.Decimal(20,6)
+  total Decimal @db.Decimal(20,6)
+  baseTotal Decimal @db.Decimal(20,6)
+  amountPaid Decimal @default(0) @db.Decimal(20,6)
+  status SupplierInvoiceStatus @default(DRAFT)
+  createdBy String
+  approvedBy String?
+  approvedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  supplier Supplier @relation(fields: [tenantId, supplierId], references: [tenantId, id], onDelete: Restrict)
+  payments SupplierPayment[]
+  @@unique([tenantId, id])
+  @@unique([tenantId, supplierId, invoiceNumber])
+  @@index([tenantId, status, dueDate])
+}
+
+model SupplierPayment {
+  id String @id @default(cuid())
+  tenantId String
+  supplierId String
+  supplierInvoiceId String
+  paymentReference String
+  paymentDate DateTime
+  currencyCode String @db.VarChar(3)
+  amount Decimal @db.Decimal(20,6)
+  baseAmount Decimal @db.Decimal(20,6)
+  exchangeRateToBase Decimal @db.Decimal(24,12)
+  createdBy String
+  createdAt DateTime @default(now())
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  supplier Supplier @relation(fields: [tenantId, supplierId], references: [tenantId, id], onDelete: Restrict)
+  invoice SupplierInvoice @relation(fields: [tenantId, supplierInvoiceId], references: [tenantId, id], onDelete: Restrict)
+  @@unique([tenantId, paymentReference])
+  @@index([tenantId, supplierInvoiceId, paymentDate])
+}
+
+model BankAccount {
+  id String @id @default(cuid())
+  tenantId String
+  branchId String
+  accountId String?
+  name String
+  bankName String
+  accountNumberLast4 String?
+  currencyCode String @db.VarChar(3)
+  isActive Boolean @default(true)
+  createdAt DateTime @default(now())
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  transactions BankTransaction[]
+  reconciliations BankReconciliation[]
+  @@unique([tenantId, id])
+  @@index([tenantId, branchId, isActive])
+}
+
+model BankTransaction {
+  id String @id @default(cuid())
+  tenantId String
+  bankAccountId String
+  externalId String?
+  transactionDate DateTime
+  description String
+  amount Decimal @db.Decimal(20,6)
+  currencyCode String @db.VarChar(3)
+  status BankTransactionStatus @default(UNMATCHED)
+  matchedJournalEntryId String?
+  importedAt DateTime @default(now())
+  reconciledAt DateTime?
+  /// The reconciliation that cleared this line.
+  reconciliationId String?
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  bankAccount BankAccount @relation(fields: [tenantId, bankAccountId], references: [tenantId, id], onDelete: Cascade)
+  reconciliation BankReconciliation? @relation(fields: [tenantId, reconciliationId], references: [tenantId, id], onDelete: Restrict)
+  @@unique([tenantId, externalId])
+  @@index([tenantId, bankAccountId, transactionDate])
+  @@index([tenantId, status])
+}
+
+/// A bank statement checked against the books on one date. Kept for good: once a line is reconciled it stays so.
+model BankReconciliation {
+  id String @id @default(cuid())
+  tenantId String
+  bankAccountId String
+  statementDate DateTime
+  statementBalance Decimal @db.Decimal(20,6)
+  /// What the ledger account held on that date.
+  bookBalance Decimal @db.Decimal(20,6)
+  /// Net of ledger items dated on or before the statement that the bank has not shown yet (cheques out, deposits in transit).
+  outstandingNet Decimal @db.Decimal(20,6)
+  /// Ledger items dated before this day are the opening position and taken as already cleared.
+  since DateTime
+  createdBy String
+  createdAt DateTime @default(now())
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  bankAccount BankAccount @relation(fields: [tenantId, bankAccountId], references: [tenantId, id], onDelete: Restrict)
+  transactions BankTransaction[]
+  @@unique([tenantId, id])
+  @@unique([tenantId, bankAccountId, statementDate])
+}
+
+// Platform (SaaS owner) administration. These tables are global, not tenant-scoped, and are
+// reachable only through PlatformPrismaService (PLATFORM_DATABASE_URL). The tenant runtime role
+// must have no privileges on them. See backend/docs/SECURITY.md.
+model PlatformAdmin {
+  id             String    @id @default(cuid())
+  email          String    @unique
+  name           String
+  passwordHash   String
+  totpSecret     String
+  lastTotpStep   Int?
+  isActive       Boolean   @default(true)
+  failedLogins   Int       @default(0)
+  lockedUntil    DateTime?
+  lastLoginAt    DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  auditLogs PlatformAuditLog[]
+  aiProposals PlatformAiProposal[]
+  aiUsage     PlatformAiUsage[]
+}
+
+// Append-only (see migration 0012). Records every platform login and every cross-tenant action.
+model PlatformAuditLog {
+  id             String   @id @default(cuid())
+  adminId        String?
+  action         String
+  targetTenantId String?
+  metadata       Json?
+  ipAddress      String?
+  userAgent      String?
+  createdAt      DateTime @default(now())
+
+  admin PlatformAdmin? @relation(fields: [adminId], references: [id], onDelete: SetNull)
+  @@index([createdAt])
+  @@index([targetTenantId, createdAt])
+  @@index([adminId, createdAt])
+}
+
+// Changes the admin assistant has PROPOSED. Nothing here runs until the admin approves it in the console
+// (src/platform/ai). `params` is the exact, server-validated input; `summary` is written by the server
+// from those params, never by the model.
+model PlatformAiProposal {
+  id             String    @id @default(cuid())
+  adminId        String
+  kind           String    // SUSPEND_TENANT | REACTIVATE_TENANT | UPDATE_LICENSE
+  targetTenantId String?
+  params         Json
+  summary        String
+  rationale      String?   // the model's own explanation: displayed, never trusted
+  status         String    @default("PENDING") // PENDING | APPROVED | REJECTED | EXPIRED | FAILED
+  expiresAt      DateTime
+  decidedAt      DateTime?
+  result         Json?
+  createdAt      DateTime  @default(now())
+
+  admin PlatformAdmin @relation(fields: [adminId], references: [id], onDelete: Cascade)
+  @@index([adminId, status, createdAt])
+}
+
+// Per-admin daily token use, to cap what the assistant can spend.
+model PlatformAiUsage {
+  id           String   @id @default(cuid())
+  adminId      String
+  day          String   // YYYY-MM-DD (UTC)
+  inputTokens  Int      @default(0)
+  outputTokens Int      @default(0)
+  updatedAt    DateTime @updatedAt
+
+  admin PlatformAdmin @relation(fields: [adminId], references: [id], onDelete: Cascade)
+  @@unique([adminId, day])
+}
+
+model TenantAiUsage {
+  id String @id @default(cuid())
+  tenantId String
+  month String @db.VarChar(7)
+  messages Int @default(0)
+  inputTokens Int @default(0)
+  outputTokens Int @default(0)
+  updatedAt DateTime @updatedAt
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  @@unique([tenantId, month])
+  @@index([tenantId, month])
+}
+
+
+// ---- Legal documents: which version of the Terms / Privacy Policy / DPA each user agreed to ----
+enum LegalDocumentType {
+  TERMS
+  PRIVACY
+  DPA
+}
+
+/// Published versions of the vendor's legal documents. Platform-wide, not tenant data (no tenantId, no RLS).
+/// Written only by the platform console (src/platform). Rows are never deleted; only isActive changes.
+model LegalDocumentVersion {
+  id            String            @id @default(cuid())
+  documentType  LegalDocumentType
+  version       String            @db.VarChar(40)
+  contentUrl    String
+  /// SHA-256 of the published text, so the exact wording a user agreed to can be shown later.
+  contentSha256 String?           @db.VarChar(64)
+  effectiveAt   DateTime
+  publishedAt   DateTime          @default(now())
+  isActive      Boolean           @default(false)
+
+  acceptances LegalAcceptance[]
+
+  @@unique([documentType, version])
+  @@index([documentType, isActive])
+}
+
+/// Append-only evidence that a user agreed to one version of one document. The company the user agreed for is
+/// onBehalfOfTenantId (deliberately not named tenantId: this is evidence, not tenant-owned data, so it has no RLS policy).
+model LegalAcceptance {
+  id                 String   @id @default(cuid())
+  userId             String
+  documentVersionId  String
+  acceptedName       String   @db.VarChar(80)
+  onBehalfOfTenantId String?
+  /// HMAC of the network address; the address itself is never stored.
+  ipHash             String?  @db.VarChar(64)
+  userAgent          String?  @db.VarChar(255)
+  acceptedAt         DateTime @default(now())
+
+  user             User                 @relation(fields: [userId], references: [id], onDelete: Restrict)
+  documentVersion  LegalDocumentVersion @relation(fields: [documentVersionId], references: [id], onDelete: Restrict)
+  onBehalfOfTenant Tenant?              @relation("LegalAcceptanceTenant", fields: [onBehalfOfTenantId], references: [id], onDelete: SetNull)
+
+  @@unique([userId, documentVersionId])
+  @@index([documentVersionId])
+  @@index([onBehalfOfTenantId, acceptedAt])
+}
+
+
+// ---- Offline sync: an append-only log of changes made on devices (desktop / mobile apps) ----
+// Devices push entries when they are online and pull everyone else's. The server only stores and relays them;
+// it does not apply them to invoices, stock or ledgers (that needs domain validation, built separately).
+enum SyncEntityType {
+  SALE
+  STOCK_MOVEMENT
+  STOCK_COUNT
+  PRODUCTION_RUN
+  REJECTION
+  DELIVERY
+}
+
+enum SyncOp {
+  CREATE
+  UPDATE
+  VOID
+}
+
+model SyncChange {
+  id         String @id @default(cuid())
+  tenantId   String
+  /// Position in this company's log. Assigned by the server, in commit order (see SyncCounter).
+  serverSeq  BigInt
+  /// Random id the app made for itself on first launch; belongs to one user.
+  deviceId   String
+  /// The device's own counter, starting at 1. Makes a retried push harmless.
+  deviceSeq  Int
+  userId     String
+  entityType SyncEntityType
+  entityId   String
+  op         SyncOp
+  payload    Json
+  clientTime DateTime
+  receivedAt DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  review SyncCountReview?
+
+  @@unique([tenantId, deviceId, deviceSeq])
+  @@unique([tenantId, serverSeq])
+  @@index([tenantId, serverSeq])
+}
+
+/// One row per company. Incrementing it takes a row lock, so two pushes never get interleaved sequence numbers.
+model SyncCounter {
+  tenantId String @id
+  lastSeq  BigInt @default(0)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+}
+
+// ---- A manager's decision on a stock count that a device sent ----
+// A synced count never changes stock by itself. It waits in a review list; approving posts one StockMovement
+// (ADJUSTMENT up, or ISSUE down) so the company's stock equals the counted quantity, rejecting posts nothing.
+// One decision per count (unique syncChangeId); decisions are never edited (see migration 0015).
+enum SyncReviewDecision {
+  APPROVED
+  REJECTED
+  /// Sent back: the manager wants the item counted again. Changes no stock.
+  RECOUNT
+}
+
+model SyncCountReview {
+  id              String @id @default(cuid())
+  tenantId        String
+  syncChangeId    String @unique
+  decision        SyncReviewDecision
+  decidedBy       String
+  decidedAt       DateTime @default(now())
+  note            String? @db.VarChar(200)
+  /// Set when approving a count that differed from the server's stock.
+  stockMovementId String?
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  syncChange SyncChange @relation(fields: [syncChangeId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, decidedAt])
+}
+
+// ---- Which warehouses / outlets / bakeries a person works in or manages ----
+// Counts and their approval are limited to these places (owners, Admin, Finance Officer and Auditor see all places).
+// ---- Count review limits (one row per company) ----
+// smallLimit: differences worth this much or less are marked "small" so a reviewer can clear them in one go.
+// financeLimit: differences worth more than this can only be approved by a job with finance rights. 0 switches a limit off.
+model CountPolicy {
+  id           String @id @default(cuid())
+  tenantId     String @unique
+  smallLimit   Decimal @default(0) @db.Decimal(20, 6)
+  financeLimit Decimal @default(0) @db.Decimal(20, 6)
+  updatedBy    String?
+  updatedAt    DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+}
+
+// ---- Count sheets: what must be counted, where, by whom, and by when ----
+enum CountSheetStatus {
+  OPEN
+  CLOSED
+}
+
+model CountSheet {
+  id          String @id @default(cuid())
+  tenantId    String
+  warehouseId String
+  title       String @db.VarChar(80)
+  dueDate     DateTime
+  assignedTo  String?
+  status      CountSheetStatus @default(OPEN)
+  createdBy   String
+  createdAt   DateTime @default(now())
+  closedAt    DateTime?
+
+  tenant    Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  warehouse Warehouse        @relation(fields: [tenantId, warehouseId], references: [tenantId, id], onDelete: Cascade)
+  lines     CountSheetLine[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, status, dueDate])
+  @@index([tenantId, warehouseId])
+}
+
+model CountSheetLine {
+  id        String @id @default(cuid())
+  tenantId  String
+  sheetId   String
+  productId String
+
+  tenant  Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  sheet   CountSheet @relation(fields: [tenantId, sheetId], references: [tenantId, id], onDelete: Cascade)
+  product Product    @relation(fields: [tenantId, productId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([sheetId, productId])
+  @@index([tenantId, productId])
+}
+
+model MembershipLocation {
+  id           String @id @default(cuid())
+  tenantId     String
+  membershipId String
+  warehouseId  String
+  createdAt    DateTime @default(now())
+
+  tenant     Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  membership TenantMembership @relation(fields: [tenantId, membershipId], references: [tenantId, id], onDelete: Cascade)
+  warehouse  Warehouse        @relation(fields: [tenantId, warehouseId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([membershipId, warehouseId])
+  @@index([tenantId, warehouseId])
+}
+
+enum RecipeKind {
+  /// The recipe of a finished product (optionally of one size).
+  PRODUCT
+  /// A reusable part such as icing or batter, used as one line in other recipes.
+  SUB_RECIPE
+}
+
+/// What one batch needs. A PRODUCT recipe with no variant is the base recipe for every size that has none of its own.
+model Recipe {
+  id        String     @id @default(cuid())
+  tenantId  String
+  kind      RecipeKind @default(PRODUCT)
+  productId String?
+  variantId String?
+  /// SUB_RECIPE only.
+  name      String?
+  /// SUB_RECIPE only: the unit one batch is measured in (kg, L, each).
+  unit      String?
+  /// How much one batch makes, in the product's (or sub-recipe's) unit.
+  batchQty  Decimal    @db.Decimal(20, 6)
+  /// Cost per batch that is not a material (gas, labour, packaging overhead).
+  otherCost Decimal    @default(0) @db.Decimal(20, 6)
+  notes     String?
+  isActive  Boolean    @default(true)
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  tenant  Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  product Product?        @relation(fields: [tenantId, productId], references: [tenantId, id], onDelete: Restrict)
+  variant ProductVariant? @relation(fields: [tenantId, variantId], references: [tenantId, id], onDelete: Restrict)
+  lines   RecipeLine[]    @relation("RecipeLines")
+  usedAsComponent RecipeLine[] @relation("RecipeComponent")
+  runs    ProductionRun[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, productId, variantId])
+  @@index([tenantId, kind])
+}
+
+/// One ingredient line: a raw material or a sub-recipe, in the material's unit (or the sub-recipe's unit).
+model RecipeLine {
+  id          String  @id @default(cuid())
+  tenantId    String
+  recipeId    String
+  materialId  String?
+  componentId String?
+  qty         Decimal @db.Decimal(20, 6)
+  sortOrder   Int     @default(0)
+
+  tenant    Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  recipe    Recipe  @relation("RecipeLines", fields: [tenantId, recipeId], references: [tenantId, id], onDelete: Cascade)
+  material  Product? @relation("RecipeLineMaterial", fields: [tenantId, materialId], references: [tenantId, id], onDelete: Restrict)
+  component Recipe? @relation("RecipeComponent", fields: [tenantId, componentId], references: [tenantId, id], onDelete: Restrict)
+
+  @@index([tenantId, recipeId])
+  @@index([tenantId, materialId])
+  @@index([tenantId, componentId])
+}
+
+/// A finished production run. Posting it consumed the materials and received the product in one transaction.
+/// Append-only: a mistake is corrected by a new, opposite entry (not built yet), never by editing a run.
+model ProductionRun {
+  id           String   @id @default(cuid())
+  tenantId     String
+  no           String
+  warehouseId  String
+  productId    String
+  variantId    String?
+  recipeId     String?
+  qtyOut       Decimal  @db.Decimal(20, 6)
+  materialCost Decimal  @db.Decimal(20, 6)
+  otherCost    Decimal  @db.Decimal(20, 6)
+  totalCost    Decimal  @db.Decimal(20, 6)
+  unitCost     Decimal  @db.Decimal(20, 6)
+  notes        String?
+  producedAt   DateTime
+  createdBy    String
+  createdAt    DateTime @default(now())
+
+  tenant    Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  warehouse Warehouse       @relation(fields: [tenantId, warehouseId], references: [tenantId, id], onDelete: Restrict)
+  product   Product         @relation(fields: [tenantId, productId], references: [tenantId, id], onDelete: Restrict)
+  variant   ProductVariant? @relation(fields: [tenantId, variantId], references: [tenantId, id], onDelete: Restrict)
+  recipe    Recipe?         @relation(fields: [tenantId, recipeId], references: [tenantId, id], onDelete: Restrict)
+  lines     ProductionRunLine[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, no])
+  @@index([tenantId, producedAt])
+  @@index([tenantId, productId])
+}
+
+model ProductionRunLine {
+  id         String  @id @default(cuid())
+  tenantId   String
+  runId      String
+  materialId String
+  /// What the recipe said for this quantity.
+  plannedQty Decimal @db.Decimal(20, 6)
+  /// What was really used (can differ from the plan).
+  actualQty  Decimal @db.Decimal(20, 6)
+  /// Standard cost of the material when the run was posted.
+  unitCost   Decimal @db.Decimal(20, 6)
+
+  tenant   Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  run      ProductionRun @relation(fields: [tenantId, runId], references: [tenantId, id], onDelete: Restrict)
+  material Product       @relation(fields: [tenantId, materialId], references: [tenantId, id], onDelete: Restrict)
+
+  @@index([tenantId, runId])
+  @@index([tenantId, materialId])
+}
+
+enum LotQuality {
+  RELEASED
+  HOLD
+  REJECTED
+}
+
+enum LotSource {
+  OPENING
+  RECEIPT
+  PRODUCTION
+  TRANSFER
+  ADJUSTMENT
+}
+
+enum TransferStatus {
+  IN_TRANSIT
+  RECEIVED
+  CANCELLED
+}
+
+enum DiscrepancyStatus {
+  NONE
+  OPEN
+  RESOLVED
+}
+
+enum DiscrepancyResolution {
+  WRITTEN_OFF
+  RETURNED
+}
+
+/// A batch of one item (and size) at one location, with an expiry date. Its quantity is NOT stored: it is the sum of the
+/// stock movements that carry this lot, so it can never disagree with the ledger. Only the quality status can change.
+model StockLot {
+  id          String     @id @default(cuid())
+  tenantId    String
+  /// LOT-00001 for raw materials, FGB-00001 for finished goods.
+  no          String
+  productId   String
+  variantId   String?
+  warehouseId String
+  source      LotSource
+  /// The document it came from: a production run number, a transfer number, a purchase order number.
+  sourceRef   String?
+  supplierRef String?
+  supplierLot String?
+  receivedAt  DateTime
+  expiryAt    DateTime?
+  quality     LotQuality @default(RELEASED)
+  qualityNote String?
+  /// Set when the lot was created by a transfer: the lot it was split from.
+  parentId    String?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  tenant    Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  product   Product         @relation(fields: [tenantId, productId], references: [tenantId, id], onDelete: Restrict)
+  variant   ProductVariant? @relation(fields: [tenantId, variantId], references: [tenantId, id], onDelete: Restrict)
+  warehouse Warehouse       @relation(fields: [tenantId, warehouseId], references: [tenantId, id], onDelete: Restrict)
+  parent    StockLot?       @relation("LotParent", fields: [tenantId, parentId], references: [tenantId, id], onDelete: Restrict)
+  children  StockLot[]      @relation("LotParent")
+  movements StockMovement[]
+  transferSources StockTransferLot[] @relation("TransferSourceLot")
+  transferReceived StockTransferLot[] @relation("TransferReceivedLot")
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, no])
+  @@index([tenantId, productId, warehouseId])
+  @@index([tenantId, expiryAt])
+}
+
+/// Stock sent from one location to another. Stock leaves the sender when it is sent and enters the receiver when it is received.
+model StockTransfer {
+  id              String            @id @default(cuid())
+  tenantId        String
+  no              String
+  fromWarehouseId String
+  toWarehouseId   String
+  status          TransferStatus    @default(IN_TRANSIT)
+  sentBy          String
+  sentAt          DateTime
+  receivedBy      String?
+  receivedAt      DateTime?
+  cancelledBy     String?
+  cancelledAt     DateTime?
+  notes           String?
+  discrepancy     DiscrepancyStatus @default(NONE)
+  discrepancyNote String?
+  resolution      DiscrepancyResolution?
+  resolvedBy      String?
+  resolvedAt      DateTime?
+  resolutionNote  String?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  tenant Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  from   Warehouse @relation("TransferFrom", fields: [tenantId, fromWarehouseId], references: [tenantId, id], onDelete: Restrict)
+  to     Warehouse @relation("TransferTo", fields: [tenantId, toWarehouseId], references: [tenantId, id], onDelete: Restrict)
+  lines  StockTransferLine[]
+  deliveryStops DeliveryStop[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, no])
+  @@index([tenantId, status])
+  @@index([tenantId, fromWarehouseId])
+  @@index([tenantId, toWarehouseId])
+}
+
+model StockTransferLine {
+  id          String   @id @default(cuid())
+  tenantId    String
+  transferId  String
+  productId   String
+  variantId   String?
+  qtySent     Decimal  @db.Decimal(20, 6)
+  qtyReceived Decimal? @db.Decimal(20, 6)
+
+  tenant   Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  transfer StockTransfer   @relation(fields: [tenantId, transferId], references: [tenantId, id], onDelete: Restrict)
+  product  Product         @relation(fields: [tenantId, productId], references: [tenantId, id], onDelete: Restrict)
+  variant  ProductVariant? @relation(fields: [tenantId, variantId], references: [tenantId, id], onDelete: Restrict)
+  lots     StockTransferLot[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, transferId])
+}
+
+/// Which lots a transfer line took stock from, and which new lot each part became at the receiver.
+model StockTransferLot {
+  id            String   @id @default(cuid())
+  tenantId      String
+  lineId        String
+  lotId         String
+  qty           Decimal  @db.Decimal(20, 6)
+  receivedLotId String?
+  qtyReceived   Decimal? @db.Decimal(20, 6)
+
+  tenant      Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  line        StockTransferLine @relation(fields: [tenantId, lineId], references: [tenantId, id], onDelete: Restrict)
+  lot         StockLot          @relation("TransferSourceLot", fields: [tenantId, lotId], references: [tenantId, id], onDelete: Restrict)
+  receivedLot StockLot?         @relation("TransferReceivedLot", fields: [tenantId, receivedLotId], references: [tenantId, id], onDelete: Restrict)
+
+  @@index([tenantId, lineId])
+  @@index([tenantId, lotId])
+}
+
+// Step 5: sales at the till. A till belongs to a stock location (an outlet or bakery shop). A person opens a till session with a cash float,
+// rings up sales (stock leaves the location at once, through the ledger), takes refunds through returns, and closes the session by counting
+// each payment method; the difference to what the books expect is kept. Sales, payments, returns and counts are never edited.
+enum PaymentMethod {
+  CASH
+  CARD
+  TRANSFER
+  MOBILE
+  OTHER
+  /// Sold on the customer's account: not money in the drawer, but an amount the customer owes.
+  ACCOUNT
+}
+
+enum TillSessionStatus {
+  OPEN
+  CLOSED
+}
+
+enum CashMovementKind {
+  PAID_IN
+  PAID_OUT
+  DROP
+}
+
+enum ReturnDisposition {
+  RESTOCK
+  WASTE
+}
+
+/// A till (register) at a stock location. Prices either include the tax or have it added; that is set per till and copied onto every sale.
+model Till {
+  id String @id @default(cuid())
+  tenantId String
+  warehouseId String
+  code String
+  name String
+  pricesIncludeTax Boolean @default(true)
+  isActive Boolean @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  warehouse Warehouse @relation(fields: [tenantId, warehouseId], references: [tenantId, id], onDelete: Restrict)
+  sessions TillSession[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@index([tenantId, warehouseId])
+}
+
+/// One shift at a till. At most one is open per till. Closing it records, per payment method, what the books expected and what was counted.
+model TillSession {
+  id String @id @default(cuid())
+  tenantId String
+  tillId String
+  /// TSN-00001, from the company's number series.
+  no String
+  status TillSessionStatus @default(OPEN)
+  openingFloat Decimal @default(0) @db.Decimal(20, 6)
+  openedBy String
+  openedAt DateTime @default(now())
+  closedBy String?
+  closedAt DateTime?
+  closingNotes String?
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  till Till @relation(fields: [tenantId, tillId], references: [tenantId, id], onDelete: Restrict)
+  sales Sale[]
+  returns SaleReturn[]
+  cashMovements TillCashMovement[]
+  counts TillSessionCount[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, no])
+  @@index([tenantId, tillId, status])
+  @@index([tenantId, openedAt])
+}
+
+/// Written when a session closes: for one payment method, what was expected, what was counted, and the difference (counted minus expected).
+model TillSessionCount {
+  id String @id @default(cuid())
+  tenantId String
+  sessionId String
+  method PaymentMethod
+  expected Decimal @db.Decimal(20, 6)
+  counted Decimal @db.Decimal(20, 6)
+  difference Decimal @db.Decimal(20, 6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  session TillSession @relation(fields: [tenantId, sessionId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, sessionId, method])
+}
+
+/// Cash put into the drawer (paid in), taken out for an expense (paid out), or dropped into the safe (drop), with the reason.
+model TillCashMovement {
+  id String @id @default(cuid())
+  tenantId String
+  sessionId String
+  kind CashMovementKind
+  amount Decimal @db.Decimal(20, 6)
+  reason String
+  createdBy String
+  createdAt DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  session TillSession @relation(fields: [tenantId, sessionId], references: [tenantId, id], onDelete: Restrict)
+
+  @@index([tenantId, sessionId])
+}
+
+/// A completed counter sale. There is no draft and no edit: a mistake is put right with a return. The price, tax and cost of every line are copied onto it.
+model Sale {
+  id String @id @default(cuid())
+  tenantId String
+  /// SAL-00001, from the company's number series.
+  no String
+  /// Sent by the till so that a sale sent twice (a dropped connection, a retry) is recorded once.
+  clientRef String? @db.VarChar(64)
+  sessionId String
+  branchId String
+  warehouseId String
+  customerId String?
+  currencyCode String @db.VarChar(3)
+  baseCurrencyCode String @db.VarChar(3)
+  /// Base-currency units per one sale-currency unit.
+  exchangeRateToBase Decimal @db.Decimal(24, 12)
+  pricesIncludeTax Boolean
+  /// Before tax, after discounts.
+  subtotal Decimal @db.Decimal(20, 6)
+  discountTotal Decimal @db.Decimal(20, 6)
+  taxTotal Decimal @db.Decimal(20, 6)
+  total Decimal @db.Decimal(20, 6)
+  /// Cash handed back to the customer. Not part of the total.
+  changeGiven Decimal @default(0) @db.Decimal(20, 6)
+  baseTotal Decimal @db.Decimal(20, 6)
+  notes String?
+  soldBy String
+  soldAt DateTime @default(now())
+  createdAt DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  session TillSession @relation(fields: [tenantId, sessionId], references: [tenantId, id], onDelete: Restrict)
+  branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
+  warehouse Warehouse @relation(fields: [tenantId, warehouseId], references: [tenantId, id], onDelete: Restrict)
+  customer Customer? @relation(fields: [tenantId, customerId], references: [tenantId, id], onDelete: Restrict)
+  lines SaleLine[]
+  payments SalePayment[]
+  returns SaleReturn[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, no])
+  @@unique([tenantId, clientRef])
+  @@index([tenantId, sessionId])
+  @@index([tenantId, branchId, soldAt])
+  @@index([tenantId, customerId])
+}
+
+model SaleLine {
+  id String @id @default(cuid())
+  tenantId String
+  saleId String
+  productId String
+  variantId String?
+  sku String
+  productName String
+  variantLabel String?
+  quantity Decimal @db.Decimal(20, 6)
+  /// The catalogue price when sold; unitPrice is what was charged (different only when a manager changed the price).
+  listPrice Decimal @db.Decimal(20, 6)
+  unitPrice Decimal @db.Decimal(20, 6)
+  discountAmount Decimal @default(0) @db.Decimal(20, 6)
+  taxCode String? @db.VarChar(20)
+  /// The tax rate applied, in percent (7.5 means 7.5 percent), as it was when sold.
+  taxRate Decimal @default(0) @db.Decimal(12, 8)
+  taxAmount Decimal @db.Decimal(20, 6)
+  /// After discount, before tax.
+  lineNet Decimal @db.Decimal(20, 6)
+  /// What the customer pays for the line, tax included.
+  lineTotal Decimal @db.Decimal(20, 6)
+  /// Cost per unit in the company's base currency when sold, if the item had one.
+  unitCost Decimal? @db.Decimal(20, 6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  sale Sale @relation(fields: [tenantId, saleId], references: [tenantId, id], onDelete: Restrict)
+  product Product @relation(fields: [tenantId, productId], references: [tenantId, id], onDelete: Restrict)
+  variant ProductVariant? @relation(fields: [tenantId, variantId], references: [tenantId, id], onDelete: Restrict)
+  returnLines SaleReturnLine[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, saleId])
+  @@index([tenantId, productId])
+}
+
+/// How a sale was paid. amount is what counts toward the sale; tendered is what the customer handed over (more than amount only for cash).
+model SalePayment {
+  id String @id @default(cuid())
+  tenantId String
+  saleId String
+  method PaymentMethod
+  amount Decimal @db.Decimal(20, 6)
+  tendered Decimal @db.Decimal(20, 6)
+  /// A short note such as a terminal receipt number. Never a card number.
+  reference String? @db.VarChar(64)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  sale Sale @relation(fields: [tenantId, saleId], references: [tenantId, id], onDelete: Restrict)
+
+  @@index([tenantId, saleId])
+}
+
+/// Goods brought back after a sale, with the money paid back. Done by a manager at an open till session.
+model SaleReturn {
+  id String @id @default(cuid())
+  tenantId String
+  /// RTN-00001, from the company's number series.
+  no String
+  clientRef String? @db.VarChar(64)
+  saleId String
+  sessionId String
+  reason String
+  refundMethod PaymentMethod
+  refundTotal Decimal @db.Decimal(20, 6)
+  processedBy String
+  createdAt DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  sale Sale @relation(fields: [tenantId, saleId], references: [tenantId, id], onDelete: Restrict)
+  session TillSession @relation(fields: [tenantId, sessionId], references: [tenantId, id], onDelete: Restrict)
+  lines SaleReturnLine[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, no])
+  @@unique([tenantId, clientRef])
+  @@index([tenantId, saleId])
+  @@index([tenantId, sessionId])
+}
+
+model SaleReturnLine {
+  id String @id @default(cuid())
+  tenantId String
+  returnId String
+  saleLineId String
+  quantity Decimal @db.Decimal(20, 6)
+  /// RESTOCK puts the goods back on the shelf; WASTE writes them off (food that came back is usually not resold).
+  disposition ReturnDisposition
+  /// Money paid back for this line, tax included.
+  amount Decimal @db.Decimal(20, 6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  saleReturn SaleReturn @relation(fields: [tenantId, returnId], references: [tenantId, id], onDelete: Restrict)
+  saleLine SaleLine @relation(fields: [tenantId, saleLineId], references: [tenantId, id], onDelete: Restrict)
+
+  @@index([tenantId, returnId])
+  @@index([tenantId, saleLineId])
+}
+
+// Step 6: accounting. The system turns closed till sessions and goods receipts into journals by itself, using a company-chosen account for each
+// role below. Each document makes at most one journal (the source columns on JournalEntry). A lock date stops anything being posted into a closed period.
+enum AccountRole {
+  CASH
+  CARD_CLEARING
+  TRANSFER_CLEARING
+  MOBILE_CLEARING
+  OTHER_CLEARING
+  CASH_IN_TRANSIT
+  INVENTORY
+  GOODS_RECEIVED_NOT_INVOICED
+  SALES_TAX_PAYABLE
+  SALES_REVENUE
+  COST_OF_GOODS_SOLD
+  CASH_OVER_SHORT
+  TILL_EXPENSE
+  RETAINED_EARNINGS
+  BANK
+  ACCOUNTS_RECEIVABLE
+  ACCOUNTS_PAYABLE
+  PURCHASE_TAX_RECEIVABLE
+  STOCK_ADJUSTMENT_EXPENSE
+  PRODUCTION_OVERHEAD_ABSORBED
+  PAYROLL_EXPENSE
+  SALARIES_PAYABLE
+  PAYROLL_LIABILITIES
+  FX_GAIN_LOSS
+}
+
+/// Which account the system uses for each role. One account per role.
+model AccountMapping {
+  id String @id @default(cuid())
+  tenantId String
+  role AccountRole
+  accountId String
+  updatedBy String
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  account Account @relation(fields: [tenantId, accountId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, role])
+  @@index([tenantId, accountId])
+}
+
+/// Company-wide accounting settings. lockedThrough: nothing can be posted dated on or before this day (UTC).
+model AccountingSetting {
+  id String @id @default(cuid())
+  tenantId String @unique
+  lockedThrough DateTime?
+  updatedBy String
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+}
+
+/// Money a customer pays towards what they owe on account. Never edited: a mistake is voided, and the books are corrected from the attention list.
+model CustomerPayment {
+  id String @id @default(cuid())
+  tenantId String
+  /// RCP-00001, from the company's number series.
+  no String
+  /// Sent by the caller so that a payment sent twice is recorded once.
+  clientRef String? @db.VarChar(64)
+  customerId String
+  branchId String
+  /// Never ACCOUNT. Cash, card, mobile and other go to their own accounts in the books; a transfer goes to the bank.
+  method PaymentMethod
+  currencyCode String @db.VarChar(3)
+  amount Decimal @db.Decimal(20, 6)
+  /// A short note such as a transfer number. Never a card number.
+  reference String? @db.VarChar(64)
+  receivedAt DateTime
+  receivedBy String
+  voidedAt DateTime?
+  voidedBy String?
+  voidReason String?
+  createdAt DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  customer Customer @relation(fields: [tenantId, customerId], references: [tenantId, id], onDelete: Restrict)
+  branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, no])
+  @@unique([tenantId, clientRef])
+  @@index([tenantId, customerId, receivedAt])
+}
+
+enum CcpLimitType {
+  TEMPERATURE
+  TIME
+  PH
+  AW
+  METAL
+  OTHER
+}
+
+enum MonitoringFrequency {
+  PER_BATCH
+  PER_SHIFT
+  HOURLY
+  DAILY
+  PER_DELIVERY
+  WEEKLY
+  MONTHLY
+}
+
+enum CheckResult {
+  PASS
+  FAIL
+}
+
+enum ColdUnitKind {
+  CHILLER
+  FREEZER
+  BLAST_CHILLER
+  PROOFING_CABINET
+  DISPLAY_CASE
+  DELIVERY_VEHICLE
+  DRY_STORE
+}
+
+enum TempResult {
+  IN_RANGE
+  EXCURSION
+}
+
+enum InstrumentKind {
+  SCALE
+  THERMOMETER
+  PROBE_THERMOMETER
+  OVEN_THERMOMETER
+  PH_METER
+  MOISTURE_METER
+}
+
+enum InstrumentStatus {
+  ACTIVE
+  OUT_OF_SERVICE
+  RETIRED
+}
+
+enum ToleranceType {
+  ABS
+  PCT
+}
+
+model CcpPoint {
+  id String @id @default(cuid())
+  tenantId String
+  name String @db.VarChar(120)
+  hazard String? @db.VarChar(300)
+  limitType CcpLimitType
+  limitMin Decimal? @db.Decimal(20, 6)
+  limitMax Decimal? @db.Decimal(20, 6)
+  limitUnit String? @db.VarChar(20)
+  frequency MonitoringFrequency
+  warehouseId String?
+  monitorUserId String?
+  correctiveAction String? @db.VarChar(500)
+  isActive Boolean @default(true)
+  createdBy String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  warehouse Warehouse? @relation(fields: [tenantId, warehouseId], references: [tenantId, id], onDelete: Restrict)
+  checks CcpCheck[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, isActive])
+}
+
+model CcpCheck {
+  id String @id @default(cuid())
+  tenantId String
+  ccpId String
+  checkedAt DateTime
+  value Decimal? @db.Decimal(20, 6)
+  result CheckResult
+  batchRef String? @db.VarChar(64)
+  checkedBy String
+  notes String? @db.VarChar(500)
+  correctiveAction String? @db.VarChar(500)
+  verifiedAt DateTime?
+  verifiedBy String?
+  verifyNote String? @db.VarChar(500)
+  createdAt DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  ccp CcpPoint @relation(fields: [tenantId, ccpId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, ccpId, checkedAt])
+}
+
+model ColdUnit {
+  id String @id @default(cuid())
+  tenantId String
+  name String @db.VarChar(120)
+  kind ColdUnitKind
+  warehouseId String?
+  minC Decimal? @db.Decimal(8, 2)
+  maxC Decimal? @db.Decimal(8, 2)
+  frequency MonitoringFrequency
+  isActive Boolean @default(true)
+  createdBy String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  warehouse Warehouse? @relation(fields: [tenantId, warehouseId], references: [tenantId, id], onDelete: Restrict)
+  logs TempLog[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, isActive])
+}
+
+model TempLog {
+  id String @id @default(cuid())
+  tenantId String
+  unitId String
+  loggedAt DateTime
+  tempC Decimal @db.Decimal(8, 2)
+  result TempResult
+  loggedBy String
+  action String? @db.VarChar(500)
+  resolvedAt DateTime?
+  resolvedBy String?
+  resolution String? @db.VarChar(500)
+  createdAt DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  unit ColdUnit @relation(fields: [tenantId, unitId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, unitId, loggedAt])
+}
+
+model Instrument {
+  id String @id @default(cuid())
+  tenantId String
+  name String @db.VarChar(120)
+  kind InstrumentKind
+  serialNo String? @db.VarChar(64)
+  warehouseId String?
+  intervalDays Int
+  status InstrumentStatus @default(ACTIVE)
+  createdBy String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  warehouse Warehouse? @relation(fields: [tenantId, warehouseId], references: [tenantId, id], onDelete: Restrict)
+  calibrations Calibration[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, status])
+}
+
+model Calibration {
+  id String @id @default(cuid())
+  tenantId String
+  instrumentId String
+  calibratedAt DateTime
+  result CheckResult
+  certificateRef String? @db.VarChar(64)
+  notes String? @db.VarChar(500)
+  calibratedBy String
+  createdAt DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  instrument Instrument @relation(fields: [tenantId, instrumentId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, instrumentId, calibratedAt])
+}
+
+model ProductSpec {
+  id String @id @default(cuid())
+  tenantId String
+  productId String
+  variantId String?
+  declaredNetWeight Decimal @db.Decimal(20, 6)
+  unit String @db.VarChar(8)
+  toleranceType ToleranceType
+  toleranceValue Decimal @db.Decimal(20, 6)
+  sampleSize Int
+  acceptNumber Int
+  effectiveFrom DateTime
+  createdBy String
+  createdAt DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [tenantId, productId], references: [tenantId, id], onDelete: Restrict)
+  variant ProductVariant? @relation(fields: [tenantId, variantId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, productId, effectiveFrom])
+}
+
+enum CrmStage {
+  NEW
+  CONTACTED
+  QUALIFIED
+  PROPOSAL
+  WON
+  LOST
+}
+
+enum CrmPriority {
+  URGENT
+  HIGH
+  NORMAL
+  LOW
+}
+
+enum CrmEntityType {
+  LEAD
+  CUSTOMER
+}
+
+enum CrmTaskStatus {
+  OPEN
+  DONE
+}
+
+enum CrmActivityKind {
+  CALL
+  EMAIL
+  MEETING
+  VISIT
+  QUOTATION_SENT
+  COMPLAINT
+  ORDER_DISCUSSION
+  STAGE_CHANGE
+  NOTE
+  OTHER
+}
+
+model CrmLead {
+  id String @id @default(cuid())
+  tenantId String
+  name String @db.VarChar(180)
+  company String? @db.VarChar(180)
+  phone String? @db.VarChar(40)
+  email String? @db.VarChar(254)
+  segment String @default("Retail") @db.VarChar(40)
+  source String? @db.VarChar(40)
+  stage CrmStage @default(NEW)
+  priority CrmPriority @default(NORMAL)
+  value Decimal? @db.Decimal(20, 6)
+  ownerId String?
+  notes String? @db.VarChar(2000)
+  nextAt DateTime?
+  lostReason String? @db.VarChar(200)
+  lostAt DateTime?
+  wonAt DateTime?
+  convertedCustomerId String?
+  createdBy String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  convertedCustomer Customer? @relation(fields: [tenantId, convertedCustomerId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, stage])
+  @@index([tenantId, ownerId])
+}
+
+model CrmTask {
+  id String @id @default(cuid())
+  tenantId String
+  title String @db.VarChar(200)
+  dueAt DateTime?
+  entityType CrmEntityType
+  entityId String
+  priority CrmPriority @default(NORMAL)
+  status CrmTaskStatus @default(OPEN)
+  ownerId String
+  completedAt DateTime?
+  completedBy String?
+  closedReason String? @db.VarChar(200)
+  createdBy String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, status, dueAt])
+  @@index([tenantId, entityType, entityId])
+}
+
+model CrmActivity {
+  id String @id @default(cuid())
+  tenantId String
+  entityType CrmEntityType
+  entityId String
+  kind CrmActivityKind
+  note String @db.VarChar(1000)
+  at DateTime
+  createdBy String
+  isSystem Boolean @default(false)
+  createdAt DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, entityType, entityId, at])
+}
+
+// ---- Fleet and logistics (step 7, part 3)
+
+enum DeliveryStatus {
+  PLANNED
+  READY
+  OUT
+  COMPLETED
+  CANCELLED
+}
+
+enum StopStatus {
+  PENDING
+  DELIVERED
+  FAILED
+}
+
+enum FuelStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+/// A delivery vehicle. Never deleted; made inactive instead.
+model Vehicle {
+  id String @id @default(cuid())
+  tenantId String
+  /// VEH-001, from the company's number series.
+  code String @db.VarChar(20)
+  name String @db.VarChar(60)
+  /// Upper case, without spaces.
+  plate String @db.VarChar(16)
+  /// How many units it carries. Empty: not recorded.
+  capacity Int?
+  isActive Boolean @default(true)
+  serviceDueOn DateTime? @db.Date
+  insuranceExpiresOn DateTime? @db.Date
+  licenceExpiresOn DateTime? @db.Date
+  createdBy String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  routes Route[]
+  deliveries Delivery[]
+  fuelLogs FuelLog[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@unique([tenantId, plate])
+}
+
+/// A usual run: where it leaves from, the stops in order, and the usual vehicle and driver.
+model Route {
+  id String @id @default(cuid())
+  tenantId String
+  code String @db.VarChar(20)
+  name String @db.VarChar(60)
+  fromWarehouseId String
+  vehicleId String?
+  driverId String?
+  isActive Boolean @default(true)
+  createdBy String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  fromWarehouse Warehouse @relation("RouteFrom", fields: [tenantId, fromWarehouseId], references: [tenantId, id], onDelete: Restrict)
+  vehicle Vehicle? @relation(fields: [tenantId, vehicleId], references: [tenantId, id], onDelete: Restrict)
+  driver Employee? @relation(fields: [tenantId, driverId], references: [tenantId, id], onDelete: Restrict)
+  stops RouteStop[]
+  deliveries Delivery[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+}
+
+model RouteStop {
+  id String @id @default(cuid())
+  tenantId String
+  routeId String
+  position Int
+  warehouseId String
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  route Route @relation(fields: [tenantId, routeId], references: [tenantId, id], onDelete: Cascade)
+  warehouse Warehouse @relation("RouteStopAt", fields: [tenantId, warehouseId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, routeId, position])
+  @@unique([tenantId, routeId, warehouseId])
+}
+
+/// A load going from one location to a number of others. The stock itself moves through stock transfers; a stop can point at its transfer.
+model Delivery {
+  id String @id @default(cuid())
+  tenantId String
+  /// DEL-00001, from the company's number series.
+  no String
+  routeId String?
+  fromWarehouseId String
+  vehicleId String?
+  driverId String?
+  date DateTime @db.Date
+  status DeliveryStatus @default(PLANNED)
+  notes String? @db.VarChar(500)
+  readyAt DateTime?
+  dispatchedAt DateTime?
+  completedAt DateTime?
+  cancelledAt DateTime?
+  cancelledBy String?
+  cancelReason String? @db.VarChar(200)
+  createdBy String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  route Route? @relation(fields: [tenantId, routeId], references: [tenantId, id], onDelete: Restrict)
+  fromWarehouse Warehouse @relation("DeliveryFrom", fields: [tenantId, fromWarehouseId], references: [tenantId, id], onDelete: Restrict)
+  vehicle Vehicle? @relation(fields: [tenantId, vehicleId], references: [tenantId, id], onDelete: Restrict)
+  driver Employee? @relation(fields: [tenantId, driverId], references: [tenantId, id], onDelete: Restrict)
+  stops DeliveryStop[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, no])
+  @@index([tenantId, status, date])
+  @@index([tenantId, vehicleId])
+}
+
+model DeliveryStop {
+  id String @id @default(cuid())
+  tenantId String
+  deliveryId String
+  position Int
+  warehouseId String
+  /// The stock transfer that carries the goods for this stop, if there is one.
+  transferId String?
+  status StopStatus @default(PENDING)
+  decidedAt DateTime?
+  decidedBy String?
+  /// Proof of receipt: who signed for the goods.
+  receivedByName String? @db.VarChar(100)
+  failedReason String? @db.VarChar(200)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  delivery Delivery @relation(fields: [tenantId, deliveryId], references: [tenantId, id], onDelete: Restrict)
+  warehouse Warehouse @relation("DeliveryStopAt", fields: [tenantId, warehouseId], references: [tenantId, id], onDelete: Restrict)
+  transfer StockTransfer? @relation(fields: [tenantId, transferId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, deliveryId, position])
+  @@unique([tenantId, deliveryId, warehouseId])
+  @@unique([tenantId, transferId])
+}
+
+/// A fuel purchase for one vehicle, in the company's base currency. Waits for approval; never edited, never deleted.
+model FuelLog {
+  id String @id @default(cuid())
+  tenantId String
+  vehicleId String
+  loggedOn DateTime @db.Date
+  litres Decimal @db.Decimal(12, 3)
+  cost Decimal @db.Decimal(20, 6)
+  /// Kilometres on the clock when filling up.
+  odometer Int
+  paidWith String? @db.VarChar(40)
+  note String? @db.VarChar(300)
+  status FuelStatus @default(PENDING)
+  enteredBy String
+  decidedBy String?
+  decidedAt DateTime?
+  rejectReason String? @db.VarChar(200)
+  createdAt DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  vehicle Vehicle @relation(fields: [tenantId, vehicleId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, vehicleId, loggedOn])
+}
+
+// ---- Maintenance (step 7, part 4)
+
+enum WorkOrderKind {
+  PLANNED
+  BREAKDOWN
+}
+
+enum WorkOrderStatus {
+  OPEN
+  IN_PROGRESS
+  DONE
+  CANCELLED
+}
+
+enum WorkPriority {
+  LOW
+  NORMAL
+  HIGH
+}
+
+/// A piece of production equipment (oven, mixer, proofer). Never deleted; made inactive instead.
+/// Whether it is running, down or being serviced is worked out from its open jobs, not stored.
+model Equipment {
+  id String @id @default(cuid())
+  tenantId String
+  /// EQP-001, from the company's number series.
+  code String @db.VarChar(20)
+  name String @db.VarChar(80)
+  type String @db.VarChar(40)
+  warehouseId String
+  serial String? @db.VarChar(60)
+  /// Days between planned services.
+  everyDays Int
+  /// The day the last planned service was finished; empty if never serviced.
+  lastServiceOn DateTime? @db.Date
+  isActive Boolean @default(true)
+  createdBy String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  warehouse Warehouse @relation("EquipmentAt", fields: [tenantId, warehouseId], references: [tenantId, id], onDelete: Restrict)
+  workOrders WorkOrder[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@index([tenantId, warehouseId])
+}
+
+/// A maintenance job: a planned service or a breakdown repair.
+model WorkOrder {
+  id String @id @default(cuid())
+  tenantId String
+  /// MNT-00001, from the company's number series.
+  no String
+  equipmentId String
+  kind WorkOrderKind
+  title String @db.VarChar(120)
+  priority WorkPriority @default(NORMAL)
+  status WorkOrderStatus @default(OPEN)
+  notes String? @db.VarChar(1000)
+  openedAt DateTime @default(now())
+  dueOn DateTime? @db.Date
+  startedAt DateTime?
+  startedBy String?
+  doneAt DateTime?
+  doneBy String?
+  /// What the job cost, in the company base currency. For reporting; the bill itself is booked as a supplier invoice.
+  cost Decimal @default(0) @db.Decimal(20, 6)
+  cancelledAt DateTime?
+  cancelledBy String?
+  cancelReason String? @db.VarChar(200)
+  openedBy String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  equipment Equipment @relation(fields: [tenantId, equipmentId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, no])
+  @@index([tenantId, status])
+  @@index([tenantId, equipmentId, status])
+}
+
+enum AttendanceStatus {
+  SCHEDULED
+  PRESENT
+  LATE
+  ABSENT
+  ON_LEAVE
+}
+
+enum TimesheetStatus {
+  SUBMITTED
+  APPROVED
+  REJECTED
+}
+
+/// One person on the roster at one location for one stretch of a day. Times are minutes from midnight of the shift date, so a night shift simply runs past 1440.
+model Shift {
+  id String @id @default(cuid())
+  tenantId String
+  employeeId String
+  warehouseId String
+  shiftDate DateTime @db.Date
+  /// Minutes after midnight (0 to 1439) on the shift date.
+  startMinute Int
+  durationMinutes Int
+  /// Free text such as Morning, Afternoon or Night.
+  label String @db.VarChar(30)
+  attendance AttendanceStatus @default(SCHEDULED)
+  lateMinutes Int @default(0)
+  overtimeMinutes Int @default(0)
+  clockInAt DateTime?
+  clockOutAt DateTime?
+  note String? @db.VarChar(300)
+  markedAt DateTime?
+  markedBy String?
+  createdBy String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  employee Employee @relation(fields: [tenantId, employeeId], references: [tenantId, id], onDelete: Restrict)
+  warehouse Warehouse @relation("ShiftAt", fields: [tenantId, warehouseId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, employeeId, shiftDate, startMinute])
+  @@index([tenantId, shiftDate, warehouseId])
+  @@index([tenantId, employeeId, shiftDate])
+}
+
+/// A person's attendance for a period, totalled by the database when it is submitted and approved by a second person. Payroll reads approved ones.
+model Timesheet {
+  id String @id @default(cuid())
+  tenantId String
+  employeeId String
+  periodStart DateTime @db.Date
+  periodEnd DateTime @db.Date
+  status TimesheetStatus @default(SUBMITTED)
+  shiftCount Int @default(0)
+  daysWorked Int @default(0)
+  lateCount Int @default(0)
+  absentCount Int @default(0)
+  leaveCount Int @default(0)
+  overtimeMinutes Int @default(0)
+  workedMinutes Int @default(0)
+  submittedAt DateTime @default(now())
+  submittedBy String
+  decidedAt DateTime?
+  decidedBy String?
+  rejectReason String? @db.VarChar(200)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  employee Employee @relation(fields: [tenantId, employeeId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, employeeId, periodStart])
+  @@index([tenantId, status])
+}

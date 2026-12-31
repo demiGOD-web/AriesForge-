@@ -1,0 +1,648 @@
+[
+  {
+    "id": "branches-create",
+    "title": "Add a branch",
+    "roles": [
+      "OWNER",
+      "ADMIN"
+    ],
+    "keywords": [
+      "branch",
+      "location",
+      "create",
+      "add"
+    ],
+    "steps": [
+      "Open Settings from the main menu.",
+      "Open the company or branch settings area.",
+      "Choose the option to add a branch and enter its name, code, country and operating currency.",
+      "Save, then verify the branch is available in the branch selector."
+    ],
+    "screen": "Settings"
+  },
+  {
+    "id": "customers-create",
+    "title": "Add a customer",
+    "roles": [
+      "OWNER",
+      "ADMIN",
+      "MANAGER",
+      "STAFF"
+    ],
+    "keywords": [
+      "customer",
+      "client",
+      "add",
+      "crm"
+    ],
+    "steps": [
+      "Open CRM.",
+      "Open the customers area and choose Add customer.",
+      "Enter the business details required by your company.",
+      "Save the customer and confirm it appears in the customer list."
+    ],
+    "screen": "CRM"
+  },
+  {
+    "id": "products-create",
+    "title": "Add a product",
+    "roles": [
+      "OWNER",
+      "ADMIN",
+      "MANAGER"
+    ],
+    "keywords": [
+      "product",
+      "item",
+      "sku",
+      "create"
+    ],
+    "steps": [
+      "Open Inventory.",
+      "Open the products catalogue and choose Add product.",
+      "Enter the product name, SKU, unit and applicable pricing details.",
+      "Save and verify the product appears in the catalogue."
+    ],
+    "screen": "Inventory"
+  },
+  {
+    "id": "invoice-create",
+    "title": "Create an invoice",
+    "roles": [
+      "OWNER",
+      "ADMIN",
+      "MANAGER",
+      "ACCOUNTANT"
+    ],
+    "keywords": [
+      "invoice",
+      "bill",
+      "customer",
+      "sales"
+    ],
+    "steps": [
+      "Open Sales Register.",
+      "Start an invoice or convert an eligible sale or order to an invoice.",
+      "Select the customer and add the relevant items and quantities.",
+      "Review taxes, totals and currency before saving."
+    ],
+    "screen": "Sales Register"
+  },
+  {
+    "id": "void-sale",
+    "title": "Void a sale",
+    "roles": [
+      "OWNER",
+      "ADMIN",
+      "MANAGER"
+    ],
+    "keywords": [
+      "void",
+      "cancel",
+      "sale",
+      "reverse"
+    ],
+    "steps": [
+      "Open Sales Register.",
+      "Find and open the sale that needs correction.",
+      "Use the available void or reversal action if the sale is eligible.",
+      "Enter the required reason and confirm; check the resulting status and audit history."
+    ],
+    "screen": "Sales Register"
+  },
+  {
+    "id": "pos-sale",
+    "title": "Record a counter sale",
+    "roles": [
+      "OWNER",
+      "ADMIN",
+      "MANAGER",
+      "STAFF"
+    ],
+    "keywords": [
+      "pos",
+      "point of sale",
+      "counter",
+      "checkout"
+    ],
+    "steps": [
+      "Open Point of Sale.",
+      "Select the items and quantities.",
+      "Review the order and record the payment using an available payment method.",
+      "Complete the sale and provide the receipt to the customer."
+    ],
+    "screen": "Point of Sale"
+  },
+  {
+    "id": "low-stock",
+    "title": "Review low stock",
+    "roles": [
+      "OWNER",
+      "ADMIN",
+      "MANAGER",
+      "ACCOUNTANT",
+      "STAFF"
+    ],
+    "keywords": [
+      "stock",
+      "inventory",
+      "low",
+      "reorder"
+    ],
+    "steps": [
+      "Open Inventory.",
+      "Review stock balances and reorder alerts.",
+      "Check the item, location and quantity before replenishing.",
+      "Use Purchasing to create a purchase order when authorised."
+    ],
+    "screen": "Inventory"
+  },
+  {
+    "id": "stock-transfer",
+    "title": "Transfer stock between locations",
+    "roles": [
+      "OWNER",
+      "ADMIN",
+      "MANAGER",
+      "STAFF"
+    ],
+    "keywords": [
+      "stock transfer",
+      "transfer",
+      "warehouse",
+      "location"
+    ],
+    "steps": [
+      "Open Inventory.",
+      "Open the stock transfer workflow.",
+      "Choose the source and destination locations and add item quantities.",
+      "Review availability and submit the transfer; confirm receipt at the destination."
+    ],
+    "screen": "Inventory"
+  },
+  {
+    "id": "stock-movements",
+    "title": "Review stock movements",
+    "roles": [
+      "OWNER",
+      "ADMIN",
+      "MANAGER",
+      "ACCOUNTANT"
+    ],
+    "keywords": [
+      "stock movement",
+      "movement history",
+      "inventory history",
+      "ledger"
+    ],
+    "steps": [
+      "Open Inventory.",
+      "Find the product and open its movement history.",
+      "Filter by location or date where available.",
+      "Open a movement to review its quantity, reason and source reference."
+    ],
+    "screen": "Inventory"
+  },
+  {
+    "id": "suppliers-create",
+    "title": "Add a supplier",
+    "roles": [
+      "OWNER",
+      "ADMIN",
+      "ACCOUNTANT"
+    ],
+    "keywords": [
+      "supplier",
+      "vendor",
+      "add"
+    ],
+    "steps": [
+      "Open Purchasing.",
+      "Open the suppliers area and choose Add supplier.",
+      "Enter the supplier business details required by your company.",
+      "Save and verify the supplier is available for purchasing."
+    ],
+    "screen": "Purchasing"
+  },
+  {
+    "id": "purchase-order-create",
+    "title": "Create a purchase order",
+    "roles": [
+      "OWNER",
+      "ADMIN",
+      "MANAGER",
+      "ACCOUNTANT"
+    ],
+    "keywords": [
+      "purchase",
+      "order",
+      "supplier",
+      "procurement"
+    ],
+    "steps": [
+      "Open Purchasing.",
+      "Start a new purchase order.",
+      "Select the supplier and add products, quantities and expected prices.",
+      "Review delivery location and totals, then save or submit according to your permissions."
+    ],
+    "screen": "Purchasing"
+  },
+  {
+    "id": "receive-purchase",
+    "title": "Receive a purchase order",
+    "roles": [
+      "OWNER",
+      "ADMIN",
+      "MANAGER",
+      "STAFF"
+    ],
+    "keywords": [
+      "receive",
+      "goods received",
+      "grn",
+      "purchase receipt"
+    ],
+    "steps": [
+      "Open Purchasing.",
+      "Find the purchase order and open its receiving workflow.",
+      "Enter the quantities actually received and record discrepancies.",
+      "Confirm receipt and check the resulting stock movements."
+    ],
+    "screen": "Purchasing"
+  },
+  {
+    "id": "supplier-due",
+    "title": "Review supplier bills",
+    "roles": [
+      "OWNER",
+      "ADMIN",
+      "ACCOUNTANT"
+    ],
+    "keywords": [
+      "supplier invoice",
+      "payable",
+      "due",
+      "bill"
+    ],
+    "steps": [
+      "Open Accounting & Finance.",
+      "Open payables or supplier bills.",
+      "Filter for due or overdue items.",
+      "Review the supplier document and payment status before arranging payment."
+    ],
+    "screen": "Accounting & Finance"
+  },
+  {
+    "id": "journal-review",
+    "title": "Review journal entries",
+    "roles": [
+      "OWNER",
+      "ADMIN",
+      "ACCOUNTANT"
+    ],
+    "keywords": [
+      "journal",
+      "ledger",
+      "accounting",
+      "entry"
+    ],
+    "steps": [
+      "Open Accounting & Finance.",
+      "Open the journal or general ledger view.",
+      "Filter by period, account or reference.",
+      "Review the entry and its supporting source document."
+    ],
+    "screen": "Accounting & Finance"
+  },
+  {
+    "id": "reconciliation",
+    "title": "Reconcile accounts",
+    "roles": [
+      "OWNER",
+      "ADMIN",
+      "ACCOUNTANT"
+    ],
+    "keywords": [
+      "reconcile",
+      "reconciliation",
+      "bank",
+      "matching"
+    ],
+    "steps": [
+      "Open Accounting & Finance.",
+      "Open the relevant reconciliation workflow.",
+      "Compare imported or recorded transactions with the ledger entries.",
+      "Investigate unmatched items and complete reconciliation only when supported by evidence."
+    ],
+    "screen": "Accounting & Finance"
+  },
+  {
+    "id": "financial-reports",
+    "title": "Open financial reports",
+    "roles": [
+      "OWNER",
+      "ADMIN",
+      "ACCOUNTANT"
+    ],
+    "keywords": [
+      "financial report",
+      "profit",
+      "loss",
+      "balance sheet",
+      "trial balance"
+    ],
+    "steps": [
+      "Open Accounting & Finance.",
+      "Open the reports area.",
+      "Choose the report and reporting period.",
+      "Check the selected currency, date range and filters before relying on the figures."
+    ],
+    "screen": "Accounting & Finance"
+  },
+  {
+    "id": "payroll-run",
+    "title": "Prepare a payroll run",
+    "roles": [
+      "OWNER",
+      "ADMIN",
+      "ACCOUNTANT"
+    ],
+    "keywords": [
+      "payroll",
+      "salary",
+      "run",
+      "employee"
+    ],
+    "steps": [
+      "Open HR & People.",
+      "Open Payroll and select the applicable period.",
+      "Review the eligible employees and payroll lines.",
+      "Save as a draft for review and approval by an authorised person."
+    ],
+    "screen": "HR & People"
+  },
+  {
+    "id": "staff-attendance",
+    "title": "Review staff attendance",
+    "roles": [
+      "OWNER",
+      "ADMIN",
+      "MANAGER"
+    ],
+    "keywords": [
+      "staff",
+      "attendance",
+      "clock",
+      "shift"
+    ],
+    "steps": [
+      "Open HR & People.",
+      "Open the attendance or shift view.",
+      "Select the relevant date range and location.",
+      "Review missing or unusual entries and follow your company correction process."
+    ],
+    "screen": "HR & People"
+  },
+  {
+    "id": "staff-create",
+    "title": "Add a staff member",
+    "roles": [
+      "OWNER",
+      "ADMIN"
+    ],
+    "keywords": [
+      "employee",
+      "staff",
+      "hire",
+      "new user"
+    ],
+    "steps": [
+      "Open HR & People.",
+      "Choose the staff or employee creation workflow.",
+      "Enter only the required employment details and assign the correct location and role.",
+      "Save and verify access permissions before the person signs in."
+    ],
+    "screen": "HR & People"
+  },
+  {
+    "id": "recipe-create",
+    "title": "Create or update a recipe",
+    "roles": [
+      "OWNER",
+      "ADMIN",
+      "MANAGER"
+    ],
+    "keywords": [
+      "recipe",
+      "ingredients",
+      "bill of materials",
+      "manufacturing"
+    ],
+    "steps": [
+      "Open Manufacturing.",
+      "Open Recipes and select the product.",
+      "Add the required ingredients and quantities using the correct units.",
+      "Save and review the calculated material requirements."
+    ],
+    "screen": "Manufacturing"
+  },
+  {
+    "id": "production-run",
+    "title": "Record a production run",
+    "roles": [
+      "OWNER",
+      "ADMIN",
+      "MANAGER",
+      "STAFF"
+    ],
+    "keywords": [
+      "production",
+      "batch",
+      "manufacture",
+      "yield"
+    ],
+    "steps": [
+      "Open Manufacturing.",
+      "Start a production run for the required product.",
+      "Enter planned and actual quantities and record material usage.",
+      "Complete the run and review finished stock and yield."
+    ],
+    "screen": "Manufacturing"
+  },
+  {
+    "id": "quality-check",
+    "title": "Record a quality inspection",
+    "roles": [
+      "OWNER",
+      "ADMIN",
+      "MANAGER",
+      "STAFF"
+    ],
+    "keywords": [
+      "quality",
+      "inspection",
+      "qc",
+      "incident"
+    ],
+    "steps": [
+      "Open Quality.",
+      "Choose the relevant inspection or quality workflow.",
+      "Record the batch or item, inspection results and any observations.",
+      "Save the result and follow the corrective-action process if a check fails."
+    ],
+    "screen": "Quality"
+  },
+  {
+    "id": "crm-followup",
+    "title": "Record a customer follow-up",
+    "roles": [
+      "OWNER",
+      "ADMIN",
+      "MANAGER",
+      "STAFF"
+    ],
+    "keywords": [
+      "crm",
+      "lead",
+      "follow up",
+      "customer"
+    ],
+    "steps": [
+      "Open CRM.",
+      "Find the customer or lead record.",
+      "Add the follow-up note or activity with the relevant date.",
+      "Save and check the activity appears on the record."
+    ],
+    "screen": "CRM"
+  },
+  {
+    "id": "project-task",
+    "title": "Create a project task",
+    "roles": [
+      "OWNER",
+      "ADMIN",
+      "MANAGER"
+    ],
+    "keywords": [
+      "project",
+      "task",
+      "assignment",
+      "deadline"
+    ],
+    "steps": [
+      "Open Projects & Tasks.",
+      "Choose the relevant project or create one if permitted.",
+      "Add a task, responsible person and due date.",
+      "Save and monitor progress from the project board."
+    ],
+    "screen": "Projects & Tasks"
+  },
+  {
+    "id": "automation-review",
+    "title": "Review workflow automation",
+    "roles": [
+      "OWNER",
+      "ADMIN"
+    ],
+    "keywords": [
+      "automation",
+      "workflow",
+      "rule",
+      "trigger"
+    ],
+    "steps": [
+      "Open Workflow automation.",
+      "Review the configured rule and its trigger conditions.",
+      "Check the intended actions and scope before enabling a rule.",
+      "Monitor its execution history and disable it if it behaves unexpectedly."
+    ],
+    "screen": "Workflow automation"
+  },
+  {
+    "id": "company-settings",
+    "title": "Update company settings",
+    "roles": [
+      "OWNER",
+      "ADMIN"
+    ],
+    "keywords": [
+      "settings",
+      "company",
+      "preferences",
+      "configuration"
+    ],
+    "steps": [
+      "Open Settings.",
+      "Choose the company setting you need to update.",
+      "Review the effect on branches, users, currencies or workflows before changing it.",
+      "Save and verify the updated setting."
+    ],
+    "screen": "Settings"
+  },
+  {
+    "id": "api-integrations",
+    "title": "Review API integrations",
+    "roles": [
+      "OWNER",
+      "ADMIN"
+    ],
+    "keywords": [
+      "api",
+      "integration",
+      "connect",
+      "webhook"
+    ],
+    "steps": [
+      "Open API Integrations.",
+      "Choose the integration you need to inspect.",
+      "Review its connection status and required configuration.",
+      "Never paste secret keys into the assistant; use the secure integration settings."
+    ],
+    "screen": "API Integrations"
+  },
+  {
+    "id": "website-menu",
+    "title": "Update the public website menu",
+    "roles": [
+      "OWNER",
+      "ADMIN",
+      "MANAGER"
+    ],
+    "keywords": [
+      "website",
+      "online ordering",
+      "public menu",
+      "web"
+    ],
+    "steps": [
+      "Open Website.",
+      "Open the public menu or online ordering settings.",
+      "Review product availability, descriptions and published prices.",
+      "Preview the public page before publishing changes."
+    ],
+    "screen": "Website"
+  },
+  {
+    "id": "reports-overview",
+    "title": "Find operational reports",
+    "roles": [
+      "OWNER",
+      "ADMIN",
+      "MANAGER",
+      "ACCOUNTANT"
+    ],
+    "keywords": [
+      "reports",
+      "reporting",
+      "dashboard",
+      "performance"
+    ],
+    "steps": [
+      "Open Reports.",
+      "Choose the operational report relevant to your question.",
+      "Set the date range, branch and other available filters.",
+      "Review the report scope before sharing or acting on its figures."
+    ],
+    "screen": "Reports"
+  }
+]

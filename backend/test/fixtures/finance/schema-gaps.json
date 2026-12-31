@@ -1,0 +1,9 @@
+{
+  "baseCurrencyCode":"NGN",
+  "accounts":[{"id":"ar","code":"1200","name":"Trade receivables","type":"ASSET"}],
+  "journalEntries":[],
+  "invoices":[{"id":"tax-invoice","customerId":"customer-1","invoiceNumber":"TAX-10","status":"PAID","issueDate":"2025-10-04T12:00:00.000Z","subtotal":"100.000000","taxAmount":"15.000000","baseTotal":"115.000000","baseCurrencyCode":"NGN","branch":{"countryCode":"NG"}}],
+  "invoiceItems":[],"supplierInvoices":[],"supplierPayments":[],"stockMovements":[],"bankTransactions":[],"bankAccounts":[],"exchangeRates":[],
+  "taxConfigurations":[{"countryCode":"NG","taxCode":"VAT","taxType":"VAT","rate":"0.10","effectiveFrom":"2025-01-01T00:00:00.000Z"}],
+  "approvals":[],"currencies":[{"code":"NGN","decimalPlaces":2}]
+}

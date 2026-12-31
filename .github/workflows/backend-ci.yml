@@ -1,0 +1,122 @@
+name: AriesForge backend CI
+on:
+  push:
+    paths: ['backend/**', '.github/workflows/backend-ci.yml']
+  pull_request:
+    paths: ['backend/**', '.github/workflows/backend-ci.yml']
+# Least privilege: these jobs only read the repository.
+permissions:
+  contents: read
+
+concurrency:
+  group: backend-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: ariesforge
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U ci -d ariesforge"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/ariesforge?schema=public
+      DIRECT_URL: postgresql://ci:ci@localhost:5432/ariesforge?schema=public
+      SHADOW_DATABASE_URL: postgresql://ci:ci@localhost:5432/ariesforge_shadow?schema=public
+      AUTH_DATABASE_URL: postgresql://ci:ci@localhost:5432/ariesforge?schema=public
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # Use `npm ci` once package-lock.json is committed (run `npm install` locally and commit it).
+      - run: npm install
+      - run: npx prisma validate
+      - run: npx prisma generate
+      - run: npm run test:all
+      - run: npm run build:clean
+      # Migration rehearsal. Red until prisma/migrations/0000_baseline is generated and committed.
+      - name: Baseline present and collision-free
+        run: npm run db:readiness
+      - name: Apply the full migration chain to an empty database
+        run: npx prisma migrate deploy
+      - name: Row-level security and role permissions, checked on a real PostgreSQL
+        run: |
+          psql "postgresql://ci:ci@localhost:5432/ariesforge" -v ON_ERROR_STOP=1 -q -f prisma/security/rls-template/tenant_policies.sql
+          psql "postgresql://ci:ci@localhost:5432/ariesforge" -v ON_ERROR_STOP=1 -f test/sql/rls-isolation.sql
+      - name: Recipe rules and immutable production runs hold in the database itself
+        run: psql "postgresql://ci:ci@localhost:5432/ariesforge" -v ON_ERROR_STOP=1 -f test/sql/production-guards.sql
+      - name: Lot and transfer rules hold in the database itself
+        run: psql "postgresql://ci:ci@localhost:5432/ariesforge" -v ON_ERROR_STOP=1 -f test/sql/lot-guards.sql
+      - name: Purchasing rules hold in the database itself
+        run: psql "postgresql://ci:ci@localhost:5432/ariesforge" -v ON_ERROR_STOP=1 -f test/sql/purchasing-guards.sql
+      - name: Sales, returns and till sessions hold in the database itself
+        run: psql "postgresql://ci:ci@localhost:5432/ariesforge" -v ON_ERROR_STOP=1 -f test/sql/sales-guards.sql
+      - name: Accounting rules (lock date, reversals, closing) hold in the database itself
+        run: psql "postgresql://ci:ci@localhost:5432/ariesforge" -v ON_ERROR_STOP=1 -f test/sql/accounting-guards.sql
+      - name: Bank reconciliation rules hold in the database itself
+        run: psql "postgresql://ci:ci@localhost:5432/ariesforge" -v ON_ERROR_STOP=1 -f test/sql/banking-guards.sql
+      - name: Customer credit rules hold in the database itself
+        run: psql "postgresql://ci:ci@localhost:5432/ariesforge" -v ON_ERROR_STOP=1 -f test/sql/customer-credit-guards.sql
+      - name: Food-safety record rules hold in the database itself
+        run: psql "postgresql://ci:ci@localhost:5432/ariesforge" -v ON_ERROR_STOP=1 -f test/sql/quality-guards.sql
+      - name: Customer-relations record rules hold in the database itself
+        run: psql "postgresql://ci:ci@localhost:5432/ariesforge" -v ON_ERROR_STOP=1 -f test/sql/crm-guards.sql
+      - name: Fleet and delivery record rules hold in the database itself
+        run: psql "postgresql://ci:ci@localhost:5432/ariesforge" -v ON_ERROR_STOP=1 -f test/sql/fleet-guards.sql
+      - name: Maintenance record rules hold in the database itself
+        run: psql "postgresql://ci:ci@localhost:5432/ariesforge" -v ON_ERROR_STOP=1 -f test/sql/maintenance-guards.sql
+      - name: Shift and timesheet record rules hold in the database itself
+        run: psql "postgresql://ci:ci@localhost:5432/ariesforge" -v ON_ERROR_STOP=1 -f test/sql/shifts-guards.sql
+      - name: Document numbers are unique and gap-free under parallel load, on a real PostgreSQL
+        run: DATABASE_URL="postgresql://ci:ci@localhost:5432/ariesforge" node test/e2e/numbering-concurrency.mjs
+      - name: End-to-end test of the real API on a real PostgreSQL, then again on the three restricted database roles
+        env:
+          NODE_ENV: test
+          PORT: '3100'
+          HOST: 127.0.0.1
+          ENABLE_PUBLIC_REGISTRATION: 'true'
+          PLATFORM_ADMIN_PASSWORD: 'ci-Platform-Pass-123!'
+        run: |
+          export JWT_SECRET="$(openssl rand -base64 48)"
+          export PLATFORM_JWT_SECRET="$(openssl rand -base64 48)"
+          npm run prisma:seed
+          npm run platform:create-admin -- ops@ci.test "CI Operator" | tee /tmp/platform-admin.txt
+          export PLATFORM_TOTP_SECRET="$(sed -n 's/^Authenticator secret (shown once): //p' /tmp/platform-admin.txt)"
+          test -n "$PLATFORM_TOTP_SECRET"
+          export PLATFORM_EMAIL=ops@ci.test PLATFORM_PASSWORD="$PLATFORM_ADMIN_PASSWORD"
+          node dist/main.js > /tmp/api.log 2>&1 &
+          API_PID=$!
+          BASE_URL=http://127.0.0.1:3100 node test/e2e/api.e2e.mjs || { echo '--- server log ---'; tail -80 /tmp/api.log; kill $API_PID; exit 1; }
+          kill $API_PID
+          # Second pass: the same test with the API connected as the three restricted roles from prisma/roles/ (no superuser,
+          # no row-level-security bypass except the console role), using fresh companies.
+          ADMIN_URL="postgresql://ci:ci@localhost:5432/ariesforge"
+          for f in bootstrap runtime platform; do psql "$ADMIN_URL" -v ON_ERROR_STOP=1 -q -f prisma/roles/$f-role.template.sql; done
+          psql "$ADMIN_URL" -v ON_ERROR_STOP=1 -f test/sql/real-roles.sql
+          for r in auth app platform; do psql "$ADMIN_URL" -v ON_ERROR_STOP=1 -q -c "ALTER ROLE ariesforge_$r PASSWORD 'ci-role-pass'"; done
+          sleep 61
+          export DATABASE_URL="postgresql://ariesforge_app:ci-role-pass@localhost:5432/ariesforge?schema=public"
+          export AUTH_DATABASE_URL="postgresql://ariesforge_auth:ci-role-pass@localhost:5432/ariesforge?schema=public"
+          export PLATFORM_DATABASE_URL="postgresql://ariesforge_platform:ci-role-pass@localhost:5432/ariesforge?schema=public"
+          node dist/main.js > /tmp/api-roles.log 2>&1 &
+          API_PID=$!
+          E2E_SUFFIX=-roles BASE_URL=http://127.0.0.1:3100 node test/e2e/api.e2e.mjs || { echo '--- server log (restricted roles) ---'; tail -80 /tmp/api-roles.log; kill $API_PID; exit 1; }
+          kill $API_PID
+      - name: Migrations must match schema.prisma
+        run: |
+          psql "postgresql://ci:ci@localhost:5432/postgres" -c 'CREATE DATABASE ariesforge_shadow' || true
+          npx prisma migrate diff --from-migrations prisma/migrations --to-schema-datamodel prisma/schema.prisma --shadow-database-url "$SHADOW_DATABASE_URL" --exit-code
+

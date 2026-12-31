@@ -1,0 +1,7 @@
+{
+  "baseCurrencyCode":"NGN",
+  "accounts":[{"id":"cash","code":"1000","name":"Cash","type":"ASSET"},{"id":"capital","code":"3000","name":"Owner capital","type":"EQUITY"}],
+  "journalEntries":[{"id":"j-open","journalNumber":"JRN-OPEN","status":"POSTED","transactionDate":"2026-01-02T12:00:00.000Z","createdAt":"2026-01-02T12:00:00.000Z","postedAt":"2026-01-02T12:00:00.000Z","lines":[{"accountId":"cash","baseDebit":"1000.000000","baseCredit":"0"},{"accountId":"capital","baseDebit":"0","baseCredit":"1000.000000"}]}],
+  "invoices":[],"invoiceItems":[],"supplierInvoices":[],"supplierPayments":[],"stockMovements":[{"warehouseId":"w1","productId":"p1","movementType":"OPENING","quantity":"2","occurredAt":"2026-01-02T12:00:00.000Z","product":{"name":"Rice"},"warehouse":{"name":"Main"}}],
+  "bankTransactions":[],"bankAccounts":[],"exchangeRates":[],"taxConfigurations":[],"approvals":[],"currencies":[{"code":"NGN","decimalPlaces":2}]
+}

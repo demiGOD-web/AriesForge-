@@ -1,0 +1,8 @@
+{
+  "baseCurrencyCode":"NGN",
+  "accounts":[{"id":"cash","code":"1000","name":"Cash","type":"ASSET"},{"id":"capital","code":"3000","name":"Owner capital","type":"EQUITY"}],
+  "journalEntries":[{"id":"j-bad","journalNumber":"JRN-100","status":"POSTED","transactionDate":"2025-10-01T12:00:00.000Z","createdAt":"2026-01-01T12:00:00.000Z","postedAt":"2026-01-01T12:00:00.000Z","lines":[{"accountId":"cash","baseDebit":"120.000000","baseCredit":"0"},{"accountId":"capital","baseDebit":"0","baseCredit":"100.000000"}]}],
+  "invoices":[{"id":"i1","customerId":"c1","invoiceNumber":"INV-1001","status":"PAID","issueDate":"2025-10-03T12:00:00.000Z","baseTotal":"500.000000","baseCurrencyCode":"NGN"},{"id":"i2","customerId":"c1","invoiceNumber":"INV-1003","status":"PAID","issueDate":"2025-10-04T12:00:00.000Z","baseTotal":"500.000000","baseCurrencyCode":"NGN"}],
+  "invoiceItems":[],"supplierInvoices":[],"supplierPayments":[],"stockMovements":[{"id":"sm1","warehouseId":"w1","productId":"p1","movementType":"ISSUE","quantity":"3.000000","occurredAt":"2025-10-05T12:00:00.000Z","product":{"name":"Rice"},"warehouse":{"name":"Main"}}],
+  "bankTransactions":[],"bankAccounts":[],"exchangeRates":[],"taxConfigurations":[],"approvals":[{"id":"a1","entityType":"JournalEntry","entityId":"j-bad","requestedBy":"user1","decisionBy":"user1","decisionAt":"2025-10-06T12:00:00.000Z","status":"APPROVED"}],"currencies":[{"code":"NGN","decimalPlaces":2}]
+}

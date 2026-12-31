@@ -1,0 +1,4 @@
+import { Type } from 'class-transformer';
+import { ArrayMinSize, IsArray, IsDateString, IsNumberString, IsOptional, IsString, Length, ValidateNested } from 'class-validator';
+class InvoiceItemDto { @IsOptional() @IsString() productId?: string; @IsString() @Length(1, 180) productName!: string; @IsOptional() @IsString() sku?: string; @IsNumberString() quantity!: string; @IsNumberString() unitPrice!: string; }
+export class CreateInvoiceDto { @IsString() branchId!: string; @IsString() customerId!: string; @IsOptional() @IsDateString() issueDate?: string; @IsOptional() @IsDateString() dueDate?: string; @IsString() @Length(3, 3) currencyCode!: string; @IsOptional() @IsString() notes?: string; @IsArray() @ArrayMinSize(1) @ValidateNested({ each: true }) @Type(() => InvoiceItemDto) items!: InvoiceItemDto[]; }
