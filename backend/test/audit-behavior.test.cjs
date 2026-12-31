@@ -73,6 +73,8 @@ test('coverage: every POST/PATCH/PUT/DELETE handler calls a service method that 
   const all = classes(path.join(root, 'src'));
   const EXEMPT_CONTROLLERS = new Set(['AuthController']); // auth events use the separate identity plane
   const verbs = new Set(['Post', 'Patch', 'Put', 'Delete']);
+  // POST only because the cart travels in the body. It always rolls back, so there is nothing to audit.
+  const READ_ONLY_POSTS = new Set(['SalesController.quote']);
   const checked = []; const failures = [];
   for (const [name, c] of Object.entries(all)) {
     if (!name.endsWith('Controller') || EXEMPT_CONTROLLERS.has(name)) continue;
@@ -82,6 +84,7 @@ test('coverage: every POST/PATCH/PUT/DELETE handler calls a service method that 
     for (const m of c.node.members.filter(ts.isMethodDeclaration)) {
       const decos = (ts.getDecorators?.(m) ?? m.decorators ?? []).map(d => d.expression.getText(c.sf));
       if (!decos.some(d => verbs.has(d.split('(')[0]))) continue;
+      if (READ_ONLY_POSTS.has(`${name}.${m.name.getText(c.sf)}`)) continue;
       const calls = []; (function v(n) { if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && n.expression.expression.getText(c.sf).startsWith('this.')) calls.push(n.expression); ts.forEachChild(n, v); })(m);
       const call = calls.find(x => props[x.expression.getText(c.sf).slice(5)]);
       if (!call) { failures.push(`${name}.${m.name.getText(c.sf)}: no service call found`); continue; }
