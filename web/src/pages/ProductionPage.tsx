@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Calculator } from 'lucide-react';
-import { ApiError } from '../api/client';
+import { ApiError, apiRequest } from '../api/client';
 import { inventoryApi, productionApi, productsApi } from '../api/endpoints';
 import { Modal } from '../components/Modal';
 import { formatDate, formatNumber } from '../components/StatusBadge';
@@ -27,6 +27,19 @@ export function ProductionPage() {
   const [rejectedQty, setRejectedQty] = useState('');
   const [tab, setTab] = useState<'runs' | 'yield'>('runs');
   const [notes, setNotes] = useState('');
+  const [madeOn, setMadeOn] = useState('');
+  const [detail, setDetail] = useState<ProductionRun | null>(null);
+  const [detailError, setDetailError] = useState('');
+
+  async function showRun(id: string) {
+    setDetailError('');
+    try {
+      setDetail(await apiRequest<ProductionRun>(`/production/runs/${id}`));
+    } catch (err) {
+      setDetail(null);
+      setDetailError(err instanceof Error ? err.message : 'Could not load that run.');
+    }
+  }
   const [suggestion, setSuggestion] = useState<ProductionSuggestion | null>(null);
   const [actualQtys, setActualQtys] = useState<Record<string, string>>({});
 
@@ -130,6 +143,7 @@ export function ProductionPage() {
         rejectedQty: rejectedQty ? Number(rejectedQty) : undefined,
         lines: customLines,
         notes: notes.trim() || undefined,
+        producedAt: madeOn ? new Date(`${madeOn}T12:00:00`).toISOString() : undefined,
       });
 
       setOpen(false);
@@ -139,6 +153,7 @@ export function ProductionPage() {
       setPlannedQty('');
       setRejectedQty('');
       setNotes('');
+      setMadeOn('');
       setSuggestion(null);
       setActualQtys({});
       await load();
@@ -156,6 +171,21 @@ export function ProductionPage() {
   const today = new Date().toDateString();
   return (
     <div>
+      {detailError ? <div className="alert alert-danger">{detailError}</div> : null}
+      {detail ? (
+        <div className="card">
+          <div className="card-header">
+            <h2 className="section-title">Materials used: {detail.no || detail.id.slice(0, 8)}</h2>
+            <button type="button" className="btn btn-sm" onClick={() => setDetail(null)}>Close</button>
+          </div>
+          <div className="table-wrap">
+            <table className="data-table">
+              <thead><tr><th>Material</th><th>Recipe says</th><th>Actually used</th></tr></thead>
+              <tbody>{(detail.lines ?? []).map((l) => <tr key={l.materialId}><td>{l.material?.name ?? l.materialId}</td><td>{Number(l.plannedQty)}</td><td>{Number(l.actualQty)} {l.material?.unit ?? ''}</td></tr>)}</tbody>
+            </table>
+          </div>
+        </div>
+      ) : null}
       <div className="page-header">
         <div><h1 className="page-title">Production</h1><p className="page-subtitle">Runs consume raw material and add finished goods. Yield is good output against plan.</p></div>
         <div className="toolbar">
@@ -185,7 +215,7 @@ export function ProductionPage() {
       <div className="card"><div className="table-wrap">
         {loading ? <p className="muted">Loading…</p> : (
           <table className="data-table"><thead><tr><th>Run</th><th>Date</th><th>Location</th><th>Product</th><th>Planned</th><th>Good</th><th>Rejected</th><th>{tab === 'yield' ? 'Yield' : 'Unit cost'}</th>{tab === 'yield' ? <th>Short / over</th> : null}</tr></thead><tbody>
-            {(tab === 'yield' ? planned : runs).map((run) => <tr key={run.id}><td className="mono">{run.no || run.id.slice(0, 8)}</td><td>{formatDate(run.producedAt || run.createdAt)}</td><td>{run.warehouse?.name || run.warehouseId}</td><td>{run.product?.name || run.productId}</td><td>{run.plannedQty ? formatNumber(run.plannedQty) : '—'}</td><td>{formatNumber(run.qtyOut)}</td><td>{formatNumber(run.rejectedQty || 0)}</td><td>{tab === 'yield' ? `${((Number(run.qtyOut) / Number(run.plannedQty)) * 100).toFixed(1)}%` : formatNumber(run.unitCost)}</td>{tab === 'yield' ? <td>{formatNumber(Number(run.qtyOut) - Number(run.plannedQty))}</td> : null}</tr>)}
+            {(tab === 'yield' ? planned : runs).map((run) => <tr key={run.id}><td className="mono"><button type="button" className="btn btn-sm" title="Show materials used" onClick={() => void showRun(run.id)}>{run.no || run.id.slice(0, 8)}</button></td><td>{formatDate(run.producedAt || run.createdAt)}</td><td>{run.warehouse?.name || run.warehouseId}</td><td>{run.product?.name || run.productId}</td><td>{run.plannedQty ? formatNumber(run.plannedQty) : '—'}</td><td>{formatNumber(run.qtyOut)}</td><td>{formatNumber(run.rejectedQty || 0)}</td><td>{tab === 'yield' ? `${((Number(run.qtyOut) / Number(run.plannedQty)) * 100).toFixed(1)}%` : formatNumber(run.unitCost)}</td>{tab === 'yield' ? <td>{formatNumber(Number(run.qtyOut) - Number(run.plannedQty))}</td> : null}</tr>)}
           </tbody></table>
         )}
       </div></div>
@@ -341,6 +371,8 @@ export function ProductionPage() {
             ) : null}
 
             <div className="field">
+              <label htmlFor="prodDate">Date made (blank = now)</label>
+              <input id="prodDate" className="input" type="date" value={madeOn} onChange={(e) => setMadeOn(e.target.value)} />
               <label htmlFor="prodNotes">Notes (optional)</label>
               <textarea
                 id="prodNotes"

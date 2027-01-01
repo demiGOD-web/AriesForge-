@@ -31,6 +31,7 @@ const toggle = (base: string, key: string): Action[] => [true, false].map((on) =
   when: (r) => r[key] === !on, body: () => ({ isActive: on }) }));
 
 export const REGISTERS = {
+  departments: { title: 'Departments', tables: [{ title: 'Production departments', path: '/production/departments', columns: cols('name:Department|isActive:In use:yesno'), actions: toggle('/production/departments', 'isActive') }] },
   lots: { title: 'Batch', tables: [{ title: 'Batches in stock', path: '/lots', columns: cols('no:Batch|product.name:Item|warehouse.name:Location|quantity:Quantity:number|product.unit:Unit|expiryAt:Expires:date|quality:Quality|expired:Expired:yesno'), actions: [quality('Hold', 'HOLD'), quality('Release', 'RELEASED'), quality('Reject', 'REJECTED')] }] },
   transfers: { title: 'Stock Entry (transfers)', tables: [{ title: 'Transfers', path: '/transfers', columns: cols('no:Number|from.name:From|to.name:To|status:Status|sentAt:Sent:date|receivedAt:Received:date|discrepancy:Discrepancy'), actions: [
     post('/transfers', 'Receive in full', 'receive', MANAGE, is('IN_TRANSIT')),
@@ -72,6 +73,7 @@ const day: Partial<Input> = { type: 'date', optional: true };
 /** "New ..." forms, by list path. Only owners, admins and managers may create these. */
 export const CREATE_ROLES = MANAGE;
 export const CREATES: Record<string, Create> = {
+  '/production/departments': { label: 'New department', path: '/production/departments', fields: [f('name', 'Name')] },
   '/transfers': { label: 'New transfer', path: '/transfers', fields: [f('fromWarehouseId', 'From', { list: PLACES }), f('toWarehouseId', 'To', { list: PLACES }), f('lines', 'Items', { type: 'lines', list: '/products' }), f('notes', 'Notes', opt)] },
   '/maintenance/equipment': { label: 'New equipment', path: '/maintenance/equipment', fields: [f('name', 'Name'), f('type', 'Type'), f('warehouseId', 'Location', { list: PLACES }), f('everyDays', 'Service every (days)', { type: 'number' }), f('serial', 'Serial number', opt), f('lastServiceOn', 'Last service', day)] },
   '/maintenance/work-orders': { label: 'New job', path: '/maintenance/work-orders', fields: [f('equipmentId', 'Equipment', { list: '/maintenance/equipment' }), f('kind', 'Kind', { options: ['PLANNED', 'BREAKDOWN'] }), f('title', 'Job'), f('dueOn', 'Due', day), f('notes', 'Notes', opt)] },

@@ -11,6 +11,7 @@ DO $$
 DECLARE t text;
 BEGIN
   FOREACH t IN ARRAY ARRAY[
+    'ProductionDepartment',
     'TenantCountry','Branch','TenantMembership','Product','Customer',
     'ExchangeRate','TaxConfiguration','Invoice','InvoiceItem',
     'Account','JournalEntry','JournalLine','Warehouse','StockMovement',

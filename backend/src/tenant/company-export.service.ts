@@ -72,6 +72,7 @@ export const EXPORT_TABLES: ReadonlyArray<{ table: string; delegate: string; pag
   { table: 'CrmActivity', delegate: 'crmActivity', paged: true },
   { table: 'Vehicle', delegate: 'vehicle', paged: true },
   { table: 'Route', delegate: 'route', paged: true },
+  { table: 'ProductionDepartment', delegate: 'productionDepartment', paged: true },
   { table: 'RouteStop', delegate: 'routeStop', paged: true },
   { table: 'Delivery', delegate: 'delivery', paged: true },
   { table: 'DeliveryStop', delegate: 'deliveryStop', paged: true },

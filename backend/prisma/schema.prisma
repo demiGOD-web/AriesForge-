@@ -180,6 +180,7 @@ model Tenant {
   crmTasks CrmTask[]
   vehicles Vehicle[]
   routes Route[]
+  productionDepartments ProductionDepartment[]
   routeStops RouteStop[]
   deliveries Delivery[]
   deliveryStops DeliveryStop[]
@@ -2790,4 +2791,16 @@ model Rejection {
 
   @@unique([tenantId, no])
   @@index([tenantId, raisedAt])
+}
+
+model ProductionDepartment {
+  id String @id @default(cuid())
+  tenantId String
+  name String @db.VarChar(60)
+  isActive Boolean @default(true)
+  createdAt DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, name])
 }

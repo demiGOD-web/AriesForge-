@@ -19,7 +19,7 @@ function dept(name: string, list: string): Department {
 
 export const DEPARTMENTS: Department[] = [
   dept('General', 'Home>/; Action center; Executive intelligence; Chart widgets; Projects & Tasks; Team chat; Transit; Modules; Workflow overview'),
-  dept('Production', 'Production runs>/production; Recipes>/recipes; Slices, Combos & Icing; Manufacturing planning>/planning; Production Yield & Variance>/yield; Materials consumption>/consumption; Departments (Bakery and Confectionery)'),
+  dept('Production', 'Production runs>/production; Recipes>/recipes; Slices, Combos & Icing; Manufacturing planning>/planning; Production Yield & Variance>/yield; Materials consumption>/consumption; Departments (Bakery and Confectionery)>/departments'),
   dept('Warehouse', 'Stock>/inventory; Demand forecast; Procurement>/purchase-orders; Goods received; Supplier returns; Market runs; Supplier performance; Landed cost; Suppliers>/suppliers; Stock Entry (transfers and adjustments)>/transfers; Reorder Level; Batch>/lots; Traceability; Stock Reconciliation>/stock-counts; Reservations; Material Request; Products & Materials>/products'),
   dept('QA/QC', 'Rejections>/rejections; QA/QC incidents>/quality; Quality intelligence; Rework; Waste dashboard; Reports'),
   dept('Finance and Accounting', 'Finance overview>/accounting; Expenses; Supplier invoices>/supplier-invoices; Payables; Receivables>/receivables; VAT; Currencies; Fixed assets; Bank and cash>/banking; Journal entries; Chart of accounts; Period close; Cost of waste; Fuel approvals>/fuel; Statements; General ledger; Ageing>/ageing; Cash and profit; Inventory and cost of sales; Cash plan; Budget vs actual; Profitability; Recipe costing'),
