@@ -282,7 +282,9 @@ try {
     assert.equal(lots.length, 1); assert.equal(lots[0].supplierLot, 'GM-2026-17'); assert.equal(lots[0].supplierRef, sup.json.code); assert.equal(Number(lots[0].quantity), 60);
     assert.equal((await call('GET', `/lots?supplierRef=${sup.json.code}`, { token: tk })).json.length, 1, 'lots can be found by supplier');
     refused(await mk(`/procurement/purchase-orders/${poId}/cancel`, { reason: 'x' }), 'cancel after a delivery', [409]);
-    const d2 = await mk(`/procurement/purchase-orders/${poId}/receipts`, { warehouseId: wh.json.id }); ok(d2, 'second delivery takes everything outstanding');
+    // A batch-tracked item needs the supplier's batch number on every delivery, so "everything outstanding" is not enough.
+    refused(await mk(`/procurement/purchase-orders/${poId}/receipts`, { warehouseId: wh.json.id }), 'receive tracked goods without a batch number', [400]);
+    const d2 = await mk(`/procurement/purchase-orders/${poId}/receipts`, { warehouseId: wh.json.id, lines: [{ itemId: fl.id, quantity: 40, expiryAt: iso(50), supplierLot: 'GM-2026-18' }, { itemId: su.id, quantity: 40 }] }); ok(d2, 'second delivery takes everything outstanding');
     assert.equal(d2.json.status, 'RECEIVED'); assert.equal(d2.json.receipts.length, 2);
     const stock = (await call('GET', '/inventory/stock?warehouseId=' + wh.json.id, { token: tk })).json;
     assert.equal(Number(stock.find(x => x.product.id === flour.json.id).quantity), 100); assert.equal(Number(stock.find(x => x.product.id === sugar.json.id).quantity), 40);
