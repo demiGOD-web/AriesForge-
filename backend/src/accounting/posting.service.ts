@@ -4,14 +4,14 @@ import { TenantPrismaService } from '../database/tenant-prisma.service';
 import { DocumentNumberService } from '../numbering/document-number.service';
 import { fromMicro, micro } from '../sync/sync-count.parse';
 import { DOCUMENT_KEYS } from '../numbering/document-keys';
-import { MissingRole, Plan, PlannedLine, Role, planCustomerPayment, planOverhead, planPayroll, planPayrollPayment, planReceipt, planSession, planStockValue, planSupplierInvoice, planSupplierPayment, rateToE12, times, toBase } from './posting-math';
+import { MissingRole, Plan, PlannedLine, Role, planCustomerPayment, planFuel, FUEL_PAID_WITH, planInvoice, planOverhead, planPayroll, planPayrollPayment, planReceipt, planSession, planStockValue, planSupplierInvoice, planSupplierPayment, rateToE12, times, toBase } from './posting-math';
 import { dayText } from './accounting-setup.service';
 
 const D = (n: bigint) => new Prisma.Decimal(fromMicro(n));
 const DAY_MS = 86_400_000;
 const isUnique = (e: unknown) => !!e && typeof e === 'object' && (e as { code?: string }).code === 'P2002';
 
-export const SOURCE_TYPES = ['TILL_SESSION', 'GOODS_RECEIPT', 'SUPPLIER_INVOICE', 'SUPPLIER_PAYMENT', 'PAYROLL_RUN', 'PAYROLL_PAYMENT', 'STOCK_MOVEMENT', 'PRODUCTION_RUN', 'CUSTOMER_PAYMENT'] as const;
+export const SOURCE_TYPES = ['TILL_SESSION', 'GOODS_RECEIPT', 'SUPPLIER_INVOICE', 'SUPPLIER_PAYMENT', 'PAYROLL_RUN', 'PAYROLL_PAYMENT', 'STOCK_MOVEMENT', 'PRODUCTION_RUN', 'CUSTOMER_PAYMENT', 'INVOICE', 'FUEL_LOG'] as const;
 type SourceType = (typeof SOURCE_TYPES)[number];
 type Doc = { type: SourceType; id: string; no: string; at: Date };
 /** Stock leaving for a sale, a return, a production run or a transfer is already covered by that document. Everything else that takes stock out is a write-off. */
@@ -37,7 +37,7 @@ export class PostingService {
     const own = await tx.documentSequence.findMany({ where: { tenantId, key: { in: [...COVERED_KEYS] } }, select: { prefix: true } });
     const prefixes = [...new Set<string>([...COVERED_KEYS.map(k => DOCUMENT_KEYS[k].prefix), ...own.map((x: any) => x.prefix)])];
     const writeOff = { OR: [{ movementType: 'ADJUSTMENT' }, { movementType: 'ISSUE', OR: [{ reference: null }, { NOT: { OR: prefixes.map(p => ({ reference: { startsWith: p } })) } }] }] };
-    const [sessions, receipts, invoices, payments, runs, paidRuns, moves, productions, received] = await Promise.all([
+    const [sessions, receipts, invoices, payments, runs, paidRuns, moves, productions, received, invoiced, fuel] = await Promise.all([
       tx.tillSession.findMany({ where: { tenantId, status: 'CLOSED', closedAt: { not: null }, id: done('TILL_SESSION'), ...busy }, select: { id: true, no: true, closedAt: true }, orderBy: { closedAt: 'asc' }, take: limit }),
       tx.goodsReceipt.findMany({ where: { tenantId, id: done('GOODS_RECEIPT') }, select: { id: true, no: true, receivedAt: true }, orderBy: { receivedAt: 'asc' }, take: limit }),
       tx.supplierInvoice.findMany({ where: { tenantId, status: { in: ['APPROVED', 'PARTIALLY_PAID', 'PAID'] }, id: done('SUPPLIER_INVOICE') }, select: { id: true, invoiceNumber: true, invoiceDate: true }, orderBy: { invoiceDate: 'asc' }, take: limit }),
@@ -47,6 +47,8 @@ export class PostingService {
       tx.stockMovement.findMany({ where: { tenantId, id: done('STOCK_MOVEMENT'), ...writeOff }, select: { id: true, reference: true, movementType: true, occurredAt: true }, orderBy: { occurredAt: 'asc' }, take: limit }),
       tx.productionRun.findMany({ where: { tenantId, otherCost: { gt: 0 }, id: done('PRODUCTION_RUN') }, select: { id: true, no: true, producedAt: true }, orderBy: { producedAt: 'asc' }, take: limit }),
       tx.customerPayment.findMany({ where: { tenantId, voidedAt: null, id: done('CUSTOMER_PAYMENT') }, select: { id: true, no: true, receivedAt: true }, orderBy: { receivedAt: 'asc' }, take: limit }),
+      tx.invoice.findMany({ where: { tenantId, status: { notIn: ['DRAFT', 'VOID'] }, issuedAt: { not: null }, id: done('INVOICE') }, select: { id: true, invoiceNumber: true, issuedAt: true }, orderBy: { issuedAt: 'asc' }, take: limit }),
+      tx.fuelLog.findMany({ where: { tenantId, status: 'APPROVED', cost: { gt: 0 }, id: done('FUEL_LOG') }, select: { id: true, decidedAt: true }, orderBy: { decidedAt: 'asc' }, take: limit }),
     ]);
     const out: Doc[] = [
       ...sessions.map((x: any) => ({ type: 'TILL_SESSION', id: x.id, no: x.no, at: x.closedAt })),
@@ -57,7 +59,9 @@ export class PostingService {
       ...paidRuns.map((x: any) => ({ type: 'PAYROLL_PAYMENT', id: x.id, no: x.runNumber, at: x.paidAt ?? x.periodEnd })),
       ...moves.map((x: any) => ({ type: 'STOCK_MOVEMENT', id: x.id, no: x.reference || (x.movementType === 'ISSUE' ? 'Write-off' : 'Adjustment'), at: x.occurredAt })),
       ...productions.map((x: any) => ({ type: 'PRODUCTION_RUN', id: x.id, no: x.no, at: x.producedAt })),
+      ...invoiced.map((x: any) => ({ type: 'INVOICE', id: x.id, no: x.invoiceNumber, at: x.issuedAt })),
       ...received.map((x: any) => ({ type: 'CUSTOMER_PAYMENT', id: x.id, no: x.no, at: x.receivedAt })),
+      ...fuel.map((x: any) => ({ type: 'FUEL_LOG', id: x.id, no: 'Fuel', at: x.decidedAt })),
     ];
     // Same day: bills before payments, and a payroll run before its payment, so the books never show a payment before the debt.
     const rank = (t: SourceType) => SOURCE_TYPES.indexOf(t);
@@ -72,6 +76,12 @@ export class PostingService {
         tx.customerPayment.findMany({ where: { tenantId, voidedAt: { not: null } }, select: { id: true, no: true }, take: 2000 }),
       ]);
       const out: Array<{ type: string; no: string; journalId: string; journalNumber: string; problem: string }> = [];
+      const gone = await tx.invoice.findMany({ where: { tenantId, status: 'VOID', issuedAt: { not: null } }, select: { id: true, invoiceNumber: true }, take: 2000 });
+      if (gone.length) {
+        const js = await tx.journalEntry.findMany({ where: { tenantId, sourceType: 'INVOICE', sourceId: { in: gone.map((v: any) => v.id) }, status: 'POSTED' }, select: { id: true, journalNumber: true, sourceId: true } });
+        const by = new Map<string, any>(gone.map((v: any) => [v.id, v]));
+        for (const j of js) out.push({ type: 'INVOICE', no: by.get(j.sourceId as string).invoiceNumber, journalId: j.id, journalNumber: j.journalNumber, problem: 'The invoice was voided after it was posted: reverse this journal' });
+      }
       if (voided.length) {
         const js = await tx.journalEntry.findMany({ where: { tenantId, sourceType: 'SUPPLIER_INVOICE', sourceId: { in: voided.map((v: any) => v.id) }, status: 'POSTED' }, select: { id: true, journalNumber: true, sourceId: true } });
         const by = new Map<string, any>(voided.map((v: any) => [v.id, v]));
@@ -93,19 +103,54 @@ export class PostingService {
     const skipped: Array<{ type: string; no: string; reason: string }> = [];
     for (const doc of docs) {
       try {
-        const j = await this.db.runAudited(tenantId, userId, tx => this.postOne(tx, tenantId, userId, doc), {
-          action: 'JOURNAL_AUTO_POSTED', entityType: 'JournalEntry', entityId: r => r.id,
-          metadata: r => ({ journalNumber: r.journalNumber, sourceType: doc.type, sourceId: doc.id, documentNo: doc.no, total: r.total, unitsWithoutCost: r.lessCost, roundingMicro: r.rounding }),
-        });
+        const j = await this.db.runAudited(tenantId, userId, tx => this.postOne(tx, tenantId, userId, doc), this.auditOf(doc));
         posted.push({ type: doc.type, no: doc.no, journalNumber: j.journalNumber });
       } catch (e) {
-        if (isUnique(e)) continue; // someone else posted it a moment ago
-        if (e instanceof MissingRole) skipped.push({ type: doc.type, no: doc.no, reason: `Set an account for ${e.role} first (POST /accounting/chart/seed adds a standard set)` });
-        else if (e instanceof BadRequestException) skipped.push({ type: doc.type, no: doc.no, reason: String(e.message) });
-        else throw e;
+        const reason = this.whyNot(e);
+        if (reason !== null) skipped.push({ type: doc.type, no: doc.no, reason });
       }
     }
     return { posted, skipped, waiting: Math.max(0, docs.length - posted.length - skipped.length) };
+  }
+
+  private auditOf(doc: Doc) {
+    return {
+      action: 'JOURNAL_AUTO_POSTED', entityType: 'JournalEntry', entityId: (r: any) => r.id as string,
+      metadata: (r: any) => ({ journalNumber: r.journalNumber, sourceType: doc.type, sourceId: doc.id, documentNo: doc.no, total: r.total, unitsWithoutCost: r.lessCost, roundingMicro: r.rounding }),
+    };
+  }
+
+  /** Why a document could not be posted, in words; null when someone else has just posted it. */
+  private whyNot(e: unknown): string | null {
+    if (isUnique(e)) return null;
+    if (e instanceof MissingRole) return `Set an account for ${e.role} first (POST /accounting/chart/seed adds a standard set)`;
+    if (e instanceof BadRequestException) return String(e.message);
+    throw e;
+  }
+
+  /** The journal number of each of these fuel entries that is already in the books. */
+  fuelJournals(tenantId: string, ids: string[]): Promise<Map<string, string>> {
+    return this.db.run(tenantId, async tx => {
+      const rows = ids.length ? await tx.journalEntry.findMany({ where: { tenantId, sourceType: 'FUEL_LOG', sourceId: { in: ids } }, select: { sourceId: true, journalNumber: true } }) : [];
+      return new Map<string, string>(rows.map((j: any) => [j.sourceId, j.journalNumber]));
+    });
+  }
+
+  /** Posts one approved fuel entry. Safe to call again: an entry is only ever booked once. */
+  async postFuel(tenantId: string, userId: string, id: string): Promise<{ journalNumber?: string; reason?: string }> {
+    const log = await this.db.run(tenantId, tx => tx.fuelLog.findFirst({ where: { tenantId, id, status: 'APPROVED' }, select: { decidedAt: true, cost: true } }));
+    if (!log) return { reason: 'Only an approved entry can be posted' };
+    if (micro(log.cost) <= 0n) return { reason: 'There is no cost to post' };
+    const have = (await this.fuelJournals(tenantId, [id])).get(id);
+    if (have) return { journalNumber: have };
+    const doc: Doc = { type: 'FUEL_LOG', id, no: 'Fuel', at: log.decidedAt as Date };
+    try {
+      const j = await this.db.runAudited(tenantId, userId, tx => this.postOne(tx, tenantId, userId, doc), this.auditOf(doc));
+      return { journalNumber: j.journalNumber };
+    } catch (e) {
+      const reason = this.whyNot(e);
+      return reason !== null ? { reason } : { journalNumber: (await this.fuelJournals(tenantId, [id])).get(id) };
+    }
   }
 
   private async postOne(tx: any, tenantId: string, userId: string, doc: Doc) {
@@ -125,7 +170,9 @@ export class PostingService {
       case 'PAYROLL_RUN': case 'PAYROLL_PAYMENT': ({ plan, branchId, description } = await this.payroll(tx, tenantId, doc, accounts)); break;
       case 'STOCK_MOVEMENT': ({ plan, branchId, description } = await this.stockMovement(tx, tenantId, doc, accounts)); break;
       case 'PRODUCTION_RUN': ({ plan, branchId, description } = await this.production(tx, tenantId, doc, accounts)); break;
+      case 'INVOICE': ({ plan, branchId, description } = await this.invoice(tx, tenantId, doc, accounts)); break;
       case 'CUSTOMER_PAYMENT': ({ plan, branchId, description } = await this.customerPayment(tx, tenantId, doc, accounts)); break;
+      case 'FUEL_LOG': ({ plan, branchId, description } = await this.fuel(tx, tenantId, doc, accounts)); break;
     }
     if (plan.lines.length < 2) throw new BadRequestException('Nothing to post: the amounts cancel out');
     // A document finished in a closed period is booked on the first open day, and says so.
@@ -213,10 +260,24 @@ export class PostingService {
     return { plan, branchId: m.warehouse.branchId as string, description: `${m.movementType === 'ISSUE' ? 'Stock written off' : 'Stock adjustment'}: ${m.product.name} at ${m.warehouse.name}${m.reference ? ` (${m.reference})` : ''}` };
   }
 
+  private async invoice(tx: any, tenantId: string, doc: Doc, accounts: Partial<Record<Role, string>>) {
+    const i = await tx.invoice.findFirst({ where: { tenantId, id: doc.id, status: { notIn: ['DRAFT', 'VOID'] } }, include: { customer: { select: { name: true } } } });
+    if (!i) throw new BadRequestException('The invoice was not found or is not issued');
+    return { plan: planInvoice({ net: micro(i.baseSubtotal), tax: micro(i.baseTaxAmount) }, accounts), branchId: i.branchId as string, description: `Invoice ${i.invoiceNumber} to ${i.customer.name}` };
+  }
+
   private async customerPayment(tx: any, tenantId: string, doc: Doc, accounts: Partial<Record<Role, string>>) {
     const r = await tx.customerPayment.findFirst({ where: { tenantId, id: doc.id, voidedAt: null }, include: { customer: { select: { name: true } } } });
     if (!r) throw new BadRequestException('The customer payment was not found or was voided');
     return { plan: planCustomerPayment({ method: r.method, amount: micro(r.amount) }, accounts), branchId: r.branchId as string, description: `Payment ${r.no} from ${r.customer.name}` };
+  }
+
+  private async fuel(tx: any, tenantId: string, doc: Doc, accounts: Partial<Record<Role, string>>) {
+    const f = await tx.fuelLog.findFirst({ where: { tenantId, id: doc.id, status: 'APPROVED' }, include: { vehicle: { select: { name: true } } } });
+    if (!f) throw new BadRequestException('The fuel entry is not approved');
+    const paid = FUEL_PAID_WITH[String(f.paidWith ?? '').trim().toLowerCase()];
+    if (!paid) throw new BadRequestException('This entry does not say whether cash, bank or the owner paid; record its journal by hand');
+    return { plan: planFuel(micro(f.cost), paid, accounts), branchId: await this.firstBranch(tx, tenantId), description: `Fuel and transport: ${f.vehicle.name}, ${f.litres} L` };
   }
 
   private async production(tx: any, tenantId: string, doc: Doc, accounts: Partial<Record<Role, string>>) {

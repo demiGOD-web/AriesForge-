@@ -44,9 +44,9 @@
   --line: #30423A;
   --line-strong: #3E5248;
   --track: #2A3A33;
-  --primary: #6AA3F5;
-  --primary-strong: #8DB9F8;
-  --on-primary: #08203F;
+  --primary: #86B89F;
+  --primary-strong: #A2CDB8;
+  --on-primary: #0B1B14;
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
   --shadow-md: 0 12px 32px rgba(0, 0, 0, 0.45);
 }

@@ -18,8 +18,10 @@ import {
   ShieldCheck,
   Sun,
   Truck,
+  Users,
   X,
 } from 'lucide-react';
+import { DEPARTMENTS, screenPath } from '../departments';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 
@@ -31,16 +33,30 @@ const NAV_ITEMS = [
   { to: '/stock-counts', label: 'Stock Count Review', short: 'Counts', section: 'Master Data & Stock', icon: ClipboardCheck },
   { to: '/recipes', label: 'Recipes', short: 'Recipes', section: 'Production', icon: BookOpen },
   { to: '/production', label: 'Production Runs', short: 'Produce', section: 'Production', icon: ChefHat },
+  { to: '/planning', label: 'Manufacturing Planning', short: 'Plan', section: 'Production', icon: ClipboardList },
+  { to: '/yield', label: 'Yield & Variance', short: 'Yield', section: 'Production', icon: Calculator },
+  { to: '/consumption', label: 'Materials Consumption', short: 'Usage', section: 'Production', icon: Boxes },
   { to: '/quality', label: 'Quality Control', short: 'Quality', section: 'Production', icon: ShieldCheck },
+  { to: '/rejections', label: 'Rejections', short: 'Waste', section: 'Production', icon: ShieldCheck },
   { to: '/suppliers', label: 'Suppliers', short: 'Suppliers', section: 'Purchasing', icon: Truck },
   { to: '/purchase-orders', label: 'Purchase Orders', short: 'Orders', section: 'Purchasing', icon: ClipboardList },
+  { to: '/invoices', label: 'Invoices', short: 'Invoices', section: 'Sales', icon: ShoppingCart },
   { to: '/customers', label: 'Customers', short: 'Clients', section: 'Sales', icon: ShoppingCart },
   { to: '/sales', label: 'Sales & POS', short: 'POS', section: 'Sales', icon: ShoppingCart },
+  { to: '/banking', label: 'Banking', short: 'Bank', section: 'Finance', icon: Calculator },
   { to: '/accounting', label: 'Accounting & Finance', short: 'Finance', section: 'Finance', icon: Calculator },
+  { to: '/users', label: 'Users', short: 'Users', section: 'System', icon: Users },
   { to: '/settings', label: 'Settings', short: 'Settings', section: 'System', icon: Settings },
 ];
 
-const SECTIONS = ['Overview', 'Master Data & Stock', 'Production', 'Purchasing', 'Sales', 'Finance', 'System'];
+/** The legacy "Today's workflow" rail, limited to steps that have a screen here. */
+const WORKFLOW = [
+  { to: '/production', label: 'Produce' },
+  { to: '/quality', label: 'Check quality' },
+  { to: '/rejections', label: 'Record waste' },
+  { to: '/inventory', label: 'Stock & batches' },
+  { to: '/sales', label: 'Sell' },
+];
 
 function useClock() {
   const [now, setNow] = useState(() => new Date());
@@ -53,9 +69,10 @@ function useClock() {
 
 const FINANCE = ['OWNER', 'ADMIN', 'ACCOUNTANT'];
 const BACK_OFFICE = ['OWNER', 'ADMIN', 'MANAGER', 'ACCOUNTANT'];
-const ROLE_ONLY: Record<string, string[]> = { '/accounting': FINANCE, '/customers': BACK_OFFICE, '/inventory': BACK_OFFICE, '/purchase-orders': BACK_OFFICE };
+const ROLE_ONLY: Record<string, string[]> = { '/planning': BACK_OFFICE, '/yield': BACK_OFFICE, '/consumption': BACK_OFFICE, '/accounting': FINANCE, '/banking': FINANCE, '/customers': BACK_OFFICE, '/invoices': BACK_OFFICE, '/inventory': BACK_OFFICE, '/purchase-orders': BACK_OFFICE, '/users': ['OWNER', 'ADMIN', 'MANAGER'] };
 
 export function Layout() {
+  const [navFilter, setNavFilter] = useState('');
   const { user, branches, activeBranchId, setActiveBranchId, logout } = useAuth();
   const allowed = NAV_ITEMS.filter((it) => !ROLE_ONLY[it.to] || ROLE_ONLY[it.to].includes(user?.role || ''));
   const { layout, colorMode, toggleColorMode, showDock } = useTheme();
@@ -66,10 +83,13 @@ export function Layout() {
   const [winHidden, setWinHidden] = useState(false);
   const [winMaximized, setWinMaximized] = useState(false);
 
-  const activeItem = useMemo(
-    () => NAV_ITEMS.find((it) => (it.end ? location.pathname === it.to : location.pathname.startsWith(it.to))) || NAV_ITEMS[0],
-    [location.pathname],
-  );
+  const activeItem = useMemo(() => {
+    for (const d of DEPARTMENTS) {
+      const s = d.screens.find((x) => screenPath(x) === location.pathname);
+      if (s) return { label: s.label, section: d.name };
+    }
+    return { label: 'Home', section: 'General' };
+  }, [location.pathname]);
 
   // Opening any page from the dock or menu bar brings the Desktop window back.
   useEffect(() => {
@@ -233,6 +253,12 @@ export function Layout() {
     );
   }
 
+  const query = navFilter.trim().toLowerCase();
+  const menu = DEPARTMENTS.map((d) => ({
+    name: d.name,
+    screens: d.screens.filter((s) => (!s.to || allowed.some((it) => it.to === s.to)) && (d.name.toLowerCase().includes(query) || s.label.toLowerCase().includes(query))),
+  })).filter((d) => d.screens.length > 0);
+
   // ---- Classic layout (sidebar + topbar + workspace) ----
   return (
     <div className="app-shell">
@@ -243,27 +269,42 @@ export function Layout() {
       />
       <aside className={`sidebar ${menuOpen ? 'open' : ''}`}>
         <div className="brand">
-          <div className="brand-mark">AF</div>
+          <img className="brand-logo" src="/af-mark.png" alt="" />
           <div>
             <div className="brand-title">AriesForge</div>
+            <div className="brand-kicker">Business Suite</div>
             <div className="brand-sub">{user?.tenantName || user?.tenantSlug || 'ERP Workspace'}</div>
           </div>
         </div>
 
-        {SECTIONS.map((section) => (
-          <div key={section}>
-            <div className="nav-section">{section}</div>
-            {allowed.filter((it) => it.section === section).map((item) => {
-              const Icon = item.icon;
-              return (
-                <NavLink key={item.to} to={item.to} end={item.end} className="nav-link" onClick={closeMenu}>
-                  <Icon size={17} />
-                  <span>{item.label}</span>
-                </NavLink>
-              );
-            })}
+        <input className="nav-filter" type="search" placeholder="Filter menu" aria-label="Filter menu" value={navFilter} onChange={(e) => setNavFilter(e.target.value)} />
+        {navFilter ? null : (
+          <div className="workflow">
+            <div className="nav-section">Today’s workflow</div>
+            {WORKFLOW.filter((w) => allowed.some((it) => it.to === w.to)).map((w, n) => (
+              <NavLink key={w.to} to={w.to} className="nav-link" onClick={closeMenu}><span className="step-no">{n + 1}</span><span>{w.label}</span></NavLink>
+            ))}
           </div>
-        ))}
+        )}
+
+        {menu.map((d) => {
+          const current = d.name === activeItem.section;
+          return (
+            // The key changes with the current department, so that one opens when you move to it.
+            <details key={`${d.name}-${current}`} open={query ? true : current || undefined}>
+              <summary className="nav-section" style={{ cursor: 'pointer' }}>{d.name}</summary>
+              {d.screens.map((s) => {
+                const Icon = NAV_ITEMS.find((it) => it.to === s.to)?.icon ?? ClipboardList;
+                return (
+                  <NavLink key={s.slug} to={screenPath(s)} end className="nav-link" onClick={closeMenu} style={s.to ? undefined : { opacity: 0.55 }}>
+                    <Icon size={17} />
+                    <span>{s.label}{s.to ? '' : ' (not yet)'}</span>
+                  </NavLink>
+                );
+              })}
+            </details>
+          );
+        })}
 
         <div className="sidebar-footer">
           <button type="button" className="btn btn-ghost" onClick={toggleColorMode}>
@@ -280,6 +321,8 @@ export function Layout() {
       <div className="main-area">
         <header className="topbar">
           <div className="topbar-left">
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => window.history.back()} aria-label="Back">←</button>
+            <div className="crumbs">{activeItem.section} / <strong>{activeItem.label}</strong></div>
             <button
               type="button"
               className="btn btn-ghost btn-sm mobile-menu-btn"

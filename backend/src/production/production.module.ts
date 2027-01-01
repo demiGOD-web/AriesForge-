@@ -4,7 +4,10 @@ import { InventoryModule } from '../inventory/inventory.module';
 import { NumberingModule } from '../numbering/numbering.module';
 import { RecipesModule } from '../recipes/recipes.module';
 import { ProductionController } from './production.controller';
+import { PlanningController } from './planning.controller';
 import { ProductionService } from './production.service';
+import { PlanningService } from './planning.service';
+import { ReportsService } from './reports.service';
 
-@Module({ imports: [InventoryModule, NumberingModule, RecipesModule], controllers: [ProductionController], providers: [ProductionService, RolesGuard] })
+@Module({ imports: [InventoryModule, NumberingModule, RecipesModule], controllers: [ProductionController, PlanningController], providers: [ProductionService, PlanningService, ReportsService, RolesGuard] })
 export class ProductionModule {}

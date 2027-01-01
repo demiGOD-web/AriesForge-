@@ -30,7 +30,7 @@ export class ProcurementService {
  createSupplier(tenantId: string, userId: string, dto: CreateSupplierDto) {
   return this.db.runAudited(tenantId, userId, async (tx) => {
    const code = (await this.numbers.issue(tx, tenantId, 'SUPPLIER')).number;
-   return tx.supplier.create({ data: { tenantId, code, name: dto.name.trim(), email: dto.email?.trim().toLowerCase(), phone: dto.phone, taxNumber: dto.taxNumber, countryCode: dto.countryCode?.toUpperCase(), address: dto.address, paymentTermsDays: dto.paymentTermsDays } });
+   return tx.supplier.create({ data: { tenantId, code, name: dto.name.trim(), email: dto.email?.trim().toLowerCase(), phone: dto.phone, taxNumber: dto.taxNumber, countryCode: dto.countryCode?.toUpperCase(), address: dto.address, paymentTermsDays: dto.paymentTermsDays, reusesBatchCodes: dto.reusesBatchCodes ?? false } });
   }, { action: 'SUPPLIER_CREATED', entityType: 'Supplier', entityId: (r) => r.id, metadata: (r) => ({ code: r.code }) });
  }
 
@@ -38,7 +38,7 @@ export class ProcurementService {
   return this.db.runAudited(tenantId, userId, async (tx) => {
    const row = await tx.supplier.findFirst({ where: { tenantId, id }, select: { id: true } });
    if (!row) throw new NotFoundException('Supplier not found');
-   return tx.supplier.update({ where: { id }, data: { name: dto.name?.trim(), email: dto.email?.trim().toLowerCase(), phone: dto.phone, taxNumber: dto.taxNumber, countryCode: dto.countryCode?.toUpperCase(), address: dto.address, paymentTermsDays: dto.paymentTermsDays, isActive: dto.isActive } });
+   return tx.supplier.update({ where: { id }, data: { name: dto.name?.trim(), email: dto.email?.trim().toLowerCase(), phone: dto.phone, taxNumber: dto.taxNumber, countryCode: dto.countryCode?.toUpperCase(), address: dto.address, paymentTermsDays: dto.paymentTermsDays, reusesBatchCodes: dto.reusesBatchCodes, isActive: dto.isActive } });
   }, { action: 'SUPPLIER_UPDATED', entityType: 'Supplier', entityId: (r) => r.id, metadata: (r) => ({ code: r.code, isActive: r.isActive }) });
  }
 
@@ -151,6 +151,14 @@ export class ProcurementService {
    if (!asked.size) throw new BadRequestException('Nothing outstanding to receive');
    for (const k of asked.keys()) if (!po.items.some((i) => i.id === k)) throw new BadRequestException('A line does not belong to this purchase order');
    const receivedAt = dto.receivedAt ? new Date(dto.receivedAt) : new Date();
+   if (!Number.isFinite(receivedAt.getTime())) throw new BadRequestException('The receipt date is invalid');
+   for (const item of po.items) {
+    const want = asked.get(item.id);
+    if (want && want.qty > outstanding(item)) throw new BadRequestException(`${item.productName}: only ${plain(outstanding(item))} still outstanding`);
+   }
+   // Preserve the legacy supplier-batch rules on the server: normalize codes, reject inconsistent expiry,
+   // and allow reuse only when the supplier is explicitly configured to reuse codes.
+   const batchWarnings = await this.validateSupplierBatches(tx, tenantId, po, asked, receivedAt);
    const no = (await this.numbers.issue(tx, tenantId, 'GOODS_RECEIPT')).number;
    const receipt = await tx.goodsReceipt.create({ data: { tenantId, no, purchaseOrderId: po.id, warehouseId: warehouse.id, deliveryNote: dto.deliveryNote, notes: dto.notes, receivedAt, receivedBy: userId } });
    for (const item of [...po.items].sort((a, b) => a.id.localeCompare(b.id))) {
@@ -170,7 +178,8 @@ export class ProcurementService {
    const after = await tx.purchaseOrderItem.findMany({ where: { tenantId, purchaseOrderId: id } });
    const complete = after.filter((i) => i.productId).every((i) => micro(i.quantity) - micro(i.receivedQuantity) <= 0n);
    await tx.purchaseOrder.update({ where: { id }, data: { status: complete ? 'RECEIVED' : 'PARTIALLY_RECEIVED' } });
-   return tx.purchaseOrder.findFirstOrThrow({ where: { tenantId, id }, include: PO_INCLUDE });
+   const result = await tx.purchaseOrder.findFirstOrThrow({ where: { tenantId, id }, include: PO_INCLUDE });
+   return { ...result, receiptWarnings: batchWarnings };
   }, { action: 'PURCHASE_ORDER_RECEIVED', entityType: 'PurchaseOrder', entityId: (r) => r.id, metadata: (r) => ({ status: r.status, receipts: r.receipts.length }) });
  }
 
@@ -201,6 +210,70 @@ export class ProcurementService {
     otherCurrencyBills: bills.filter((b) => b.currencyCode !== po.currencyCode), bills: same, lines,
    };
   });
+ }
+
+ /** Legacy-compatible supplier batch checks. This runs inside the receiving transaction, before any GRN or stock write. */
+ private async validateSupplierBatches(
+  tx: Tx,
+  tenantId: string,
+  po: { supplier: { id: string; code: string | null; name: string; reusesBatchCodes: boolean }; items: Array<{ id: string; productId: string | null; productName: string }> },
+  asked: Map<string, { qty: bigint; expiryAt?: string; supplierLot?: string }>,
+  receivedAt: Date,
+ ): Promise<Array<{ level: 'info' | 'warn'; kind: string; message: string }>> {
+  const warnings: Array<{ level: 'info' | 'warn'; kind: string; message: string }> = [];
+  const supplierRef = po.supplier.code ?? po.supplier.name;
+  const seenExact = new Set<string>();
+  const seenCode = new Map<string, string>();
+  const day = (d: Date | null | undefined) => d ? new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())).toISOString().slice(0, 10) : '';
+  const normalize = (s: string) => s.trim().replace(/\s+/g, ' ').toUpperCase();
+  const real = (s: string) => !!s && !['UNTRACKED', 'OPENING', 'ADJUSTMENT', 'LOCAL'].includes(normalize(s));
+  const items = po.items.filter((i) => asked.has(i.id) && asked.get(i.id)!.qty > 0n);
+  for (const item of items) {
+   if (!item.productId) continue;
+   const product = await tx.product.findFirst({ where: { tenantId, id: item.productId }, select: { id: true, name: true, tracksLots: true, shelfLifeDays: true } });
+   if (!product) throw new NotFoundException(`${item.productName} not found`);
+   const input = asked.get(item.id)!;
+   const code = (input.supplierLot ?? '').trim();
+   if (product.tracksLots && !code) throw new BadRequestException(`Enter the supplier batch number for ${product.name}`);
+   if (product.tracksLots && !input.expiryAt) throw new BadRequestException(`Enter the expiry date for ${product.name}`);
+   if (input.expiryAt) {
+    const expiry = new Date(input.expiryAt);
+    if (!Number.isFinite(expiry.getTime())) throw new BadRequestException(`${product.name} has an invalid expiry date`);
+    if (day(expiry) < day(receivedAt)) throw new BadRequestException(`${product.name} has already expired. Reject it instead.`);
+   }
+   if (!real(code)) continue;
+   const expiryDay = input.expiryAt ? day(new Date(input.expiryAt)) : '';
+   const localKey = `${item.productId}|${normalize(code)}`;
+   const priorExpiry = seenCode.get(localKey);
+   if (priorExpiry !== undefined && priorExpiry !== expiryDay && !po.supplier.reusesBatchCodes) {
+    throw new BadRequestException(`${product.name} has batch ${code} on two receipt lines with different expiry dates. One batch has one expiry date.`);
+   }
+   seenCode.set(localKey, expiryDay);
+   const exactKey = `${item.id}|${normalize(code)}|${expiryDay}`;
+   if (seenExact.has(exactKey)) throw new BadRequestException(`${product.name} appears twice with the same batch number and expiry date. Combine the quantities into one line.`);
+   seenExact.add(exactKey);
+   const priorRows = await tx.stockLot.findMany({
+    where: { tenantId, productId: item.productId, supplierRef, parentId: null },
+    orderBy: { receivedAt: 'asc' }, select: { no: true, receivedAt: true, expiryAt: true, supplierLot: true },
+   });
+   const prior = priorRows.filter((l) => normalize(l.supplierLot ?? '') === normalize(code));
+   if (!prior.length) continue;
+   const different = prior.filter((l) => day(l.expiryAt) !== expiryDay);
+   const latest = prior[prior.length - 1];
+   const latestLabel = `${latest.no}, received ${latest.receivedAt.toISOString().slice(0, 10)}`;
+   if (po.supplier.reusesBatchCodes) {
+    if (different.length) warnings.push({ level: 'info', kind: 'supplier-code-reuse', message: `Supplier batch ${code} was previously received with a different expiry (${latestLabel}). This supplier is configured to reuse batch codes; verify the printed expiry.` });
+    else warnings.push({ level: 'info', kind: 'same-batch', message: `Supplier batch ${code} was previously received (${latestLabel}). This delivery continues the same batch.` });
+   } else if (different.length) {
+    const old = different[different.length - 1];
+    const oldExpiry = old.expiryAt ? day(old.expiryAt) : 'no expiry date';
+    throw new BadRequestException(`Batch ${code} was already received (${old.no}, ${old.receivedAt.toISOString().slice(0, 10)}) with ${oldExpiry}; this delivery has ${expiryDay || 'no expiry date'}. One batch has one expiry date. Check the batch number and date.`);
+   } else {
+    const gap = Math.floor((receivedAt.getTime() - latest.receivedAt.getTime()) / 86_400_000);
+    warnings.push({ level: gap > 90 ? 'warn' : 'info', kind: gap > 90 ? 'possible-code-reuse' : 'same-batch', message: gap > 90 ? `Batch ${code} was last received ${gap} days ago (${latestLabel}). Confirm the supplier has not reused the code.` : `Batch ${code} was previously received (${latestLabel}); this delivery continues the same batch.` });
+   }
+  }
+  return warnings;
  }
 
  private async lock(tx: Tx, tenantId: string, id: string) {

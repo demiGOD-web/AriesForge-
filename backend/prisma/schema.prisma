@@ -82,6 +82,7 @@ model Currency {
 }
 
 model Tenant {
+  rejections Rejection[]
   id               String       @id @default(cuid())
   name             String
   slug             String       @unique
@@ -116,6 +117,7 @@ model Tenant {
   recipes Recipe[]
   recipeLines RecipeLine[]
   productionRuns ProductionRun[]
+  productionPlans ProductionPlan[]
   productionRunLines ProductionRunLine[]
   stockLots StockLot[]
   stockTransfers StockTransfer[]
@@ -290,6 +292,7 @@ enum ItemKind {
 }
 
 model Product {
+  rejections Rejection[]
   id          String @id @default(cuid())
   tenantId    String
   /// The item code (for example PRD-001). Generated from the company's number series when not supplied.
@@ -324,6 +327,7 @@ model Product {
   recipes Recipe[]
   recipeLines RecipeLine[] @relation("RecipeLineMaterial")
   productionRuns ProductionRun[]
+  productionPlans ProductionPlan[]
   productionRunLines ProductionRunLine[]
   lots StockLot[]
   transferLines StockTransferLine[]
@@ -356,6 +360,7 @@ model ProductVariant {
   stockMovements StockMovement[]
   recipes Recipe[]
   productionRuns ProductionRun[]
+  productionPlans ProductionPlan[]
   lots StockLot[]
   transferLines StockTransferLine[]
   purchaseOrderItems PurchaseOrderItem[]
@@ -473,6 +478,11 @@ model Invoice {
   baseTaxAmount     Decimal @default(0) @db.Decimal(20, 6)
   baseTotal         Decimal @default(0) @db.Decimal(20, 6)
   notes             String?
+  taxConfigurationId String?
+  taxRate           Decimal? @db.Decimal(9, 4)
+  issuedAt          DateTime?
+  voidedAt          DateTime?
+  voidReason        String?
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 
@@ -647,6 +657,7 @@ enum LocationType {
 
 /// A stock location: bakery, outlet, warehouse, quality-control warehouse or other.
 model Warehouse {
+  rejections Rejection[]
   id        String @id @default(cuid())
   tenantId  String
   branchId  String
@@ -665,6 +676,7 @@ model Warehouse {
   branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
   stockMovements StockMovement[]
   productionRuns ProductionRun[]
+  productionPlans ProductionPlan[]
   lots StockLot[]
   goodsReceipts GoodsReceipt[]
   tills Till[]
@@ -746,6 +758,8 @@ model Supplier {
   address String?
   /// Days from invoice date until payment is due; used to suggest a due date on bills.
   paymentTermsDays Int?
+  /// Some suppliers reuse printed batch codes; expiry date is then part of the batch identity.
+  reusesBatchCodes Boolean @default(false)
   isActive Boolean @default(true)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1496,7 +1510,44 @@ model RecipeLine {
 
 /// A finished production run. Posting it consumed the materials and received the product in one transaction.
 /// Append-only: a mistake is corrected by a new, opposite entry (not built yet), never by editing a run.
+enum ProductionPlanStatus {
+  DRAFT
+  PLANNED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+/// A job scheduled for a bakery. A plan never moves stock: the production run that is linked to it does.
+model ProductionPlan {
+  id          String               @id @default(cuid())
+  tenantId    String
+  no          String
+  warehouseId String
+  productId   String
+  variantId   String?
+  qty         Decimal              @db.Decimal(20, 6)
+  dueDate     DateTime             @db.Date
+  notes       String?
+  status      ProductionPlanStatus @default(DRAFT)
+  createdBy   String
+  createdAt   DateTime             @default(now())
+  updatedAt   DateTime             @updatedAt
+
+  tenant    Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  warehouse Warehouse       @relation(fields: [tenantId, warehouseId], references: [tenantId, id], onDelete: Restrict)
+  product   Product         @relation(fields: [tenantId, productId], references: [tenantId, id], onDelete: Restrict)
+  variant   ProductVariant? @relation(fields: [tenantId, variantId], references: [tenantId, id], onDelete: Restrict)
+  runs      ProductionRun[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, no])
+  @@index([tenantId, status, dueDate])
+}
+
 model ProductionRun {
+  plannedQty  Decimal? @db.Decimal(20, 6)
+  rejectedQty Decimal  @default(0) @db.Decimal(20, 6)
   id           String   @id @default(cuid())
   tenantId     String
   no           String
@@ -1504,6 +1555,8 @@ model ProductionRun {
   productId    String
   variantId    String?
   recipeId     String?
+  /// The plan this run was made for, if any.
+  planId       String?
   qtyOut       Decimal  @db.Decimal(20, 6)
   materialCost Decimal  @db.Decimal(20, 6)
   otherCost    Decimal  @db.Decimal(20, 6)
@@ -1519,12 +1572,14 @@ model ProductionRun {
   product   Product         @relation(fields: [tenantId, productId], references: [tenantId, id], onDelete: Restrict)
   variant   ProductVariant? @relation(fields: [tenantId, variantId], references: [tenantId, id], onDelete: Restrict)
   recipe    Recipe?         @relation(fields: [tenantId, recipeId], references: [tenantId, id], onDelete: Restrict)
+  plan      ProductionPlan? @relation(fields: [tenantId, planId], references: [tenantId, id], onDelete: Restrict)
   lines     ProductionRunLine[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, no])
   @@index([tenantId, producedAt])
   @@index([tenantId, productId])
+  @@index([tenantId, planId])
 }
 
 model ProductionRunLine {
@@ -1953,6 +2008,8 @@ model SaleReturnLine {
 // Step 6: accounting. The system turns closed till sessions and goods receipts into journals by itself, using a company-chosen account for each
 // role below. Each document makes at most one journal (the source columns on JournalEntry). A lock date stops anything being posted into a closed period.
 enum AccountRole {
+  FUEL_EXPENSE
+  OWNER_FUNDS
   CASH
   CARD_CLEARING
   TRANSFER_CLEARING
@@ -2706,4 +2763,31 @@ model Timesheet {
   @@unique([tenantId, id])
   @@index([tenantId, employeeId, periodStart])
   @@index([tenantId, status])
+}
+
+model Rejection {
+  id           String    @id @default(cuid())
+  tenantId     String
+  no           String
+  warehouseId  String
+  productId    String
+  variantId    String?
+  quantity     Decimal   @db.Decimal(20, 6)
+  reason       String
+  note         String?
+  status       String    @default("PENDING")
+  unitCost     Decimal?  @db.Decimal(20, 6)
+  value        Decimal?  @db.Decimal(20, 6)
+  raisedBy     String
+  raisedAt     DateTime  @default(now())
+  decidedBy    String?
+  decidedAt    DateTime?
+  decisionNote String?
+
+  tenant    Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  warehouse Warehouse @relation(fields: [tenantId, warehouseId], references: [tenantId, id], onDelete: Restrict)
+  product   Product   @relation(fields: [tenantId, productId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, no])
+  @@index([tenantId, raisedAt])
 }

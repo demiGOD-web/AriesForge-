@@ -10,6 +10,7 @@ export const ROLE_TYPE: Record<string, AccountType> = {
   COST_OF_GOODS_SOLD: 'EXPENSE', CASH_OVER_SHORT: 'EXPENSE', TILL_EXPENSE: 'EXPENSE', RETAINED_EARNINGS: 'EQUITY',
   BANK: 'ASSET', ACCOUNTS_RECEIVABLE: 'ASSET', PURCHASE_TAX_RECEIVABLE: 'ASSET', ACCOUNTS_PAYABLE: 'LIABILITY', SALARIES_PAYABLE: 'LIABILITY', PAYROLL_LIABILITIES: 'LIABILITY',
   STOCK_ADJUSTMENT_EXPENSE: 'EXPENSE', PRODUCTION_OVERHEAD_ABSORBED: 'EXPENSE', PAYROLL_EXPENSE: 'EXPENSE', FX_GAIN_LOSS: 'EXPENSE',
+  FUEL_EXPENSE: 'EXPENSE', OWNER_FUNDS: 'EQUITY',
 } as Record<string, AccountType>;
 
 /** A plain starting chart. Companies keep their own numbering: only missing codes are added. */
@@ -29,11 +30,13 @@ export const STANDARD_CHART: Array<{ code: string; name: string; type: AccountTy
   { code: '2200', name: 'Sales tax payable', type: 'LIABILITY', role: 'SALES_TAX_PAYABLE' },
   { code: '2300', name: 'Salaries payable', type: 'LIABILITY', role: 'SALARIES_PAYABLE' },
   { code: '2310', name: 'Payroll deductions and contributions payable', type: 'LIABILITY', role: 'PAYROLL_LIABILITIES' },
+  { code: '3000', name: "Owner's funds", type: 'EQUITY', role: 'OWNER_FUNDS' },
   { code: '3100', name: 'Retained earnings', type: 'EQUITY', role: 'RETAINED_EARNINGS' },
   { code: '4000', name: 'Sales', type: 'REVENUE', role: 'SALES_REVENUE' },
   { code: '5000', name: 'Cost of goods sold', type: 'EXPENSE', role: 'COST_OF_GOODS_SOLD' },
   { code: '5100', name: 'Stock adjustments and write-offs', type: 'EXPENSE', role: 'STOCK_ADJUSTMENT_EXPENSE' },
   { code: '5200', name: 'Production overhead absorbed', type: 'EXPENSE', role: 'PRODUCTION_OVERHEAD_ABSORBED' },
+  { code: '5520', name: 'Fuel and transport', type: 'EXPENSE', role: 'FUEL_EXPENSE' },
   { code: '6000', name: 'Payroll expense', type: 'EXPENSE', role: 'PAYROLL_EXPENSE' },
   { code: '6900', name: 'Cash over and short', type: 'EXPENSE', role: 'CASH_OVER_SHORT' },
   { code: '6910', name: 'Paid out of the till', type: 'EXPENSE', role: 'TILL_EXPENSE' },

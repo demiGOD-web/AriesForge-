@@ -324,7 +324,31 @@ CREATE TABLE "RecipeLine" (
 );
 
 -- CreateTable
+CREATE TYPE "ProductionPlanStatus" AS ENUM ('DRAFT', 'PLANNED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED');
+
+-- CreateTable
+CREATE TABLE "ProductionPlan" (
+    "id" TEXT NOT NULL,
+    "tenantId" TEXT NOT NULL,
+    "no" TEXT NOT NULL,
+    "warehouseId" TEXT NOT NULL,
+    "productId" TEXT NOT NULL,
+    "variantId" TEXT,
+    "qty" DECIMAL(20,6) NOT NULL,
+    "dueDate" DATE NOT NULL,
+    "notes" TEXT,
+    "status" "ProductionPlanStatus" NOT NULL DEFAULT 'DRAFT',
+    "createdBy" TEXT NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "ProductionPlan_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "ProductionRun" (
+    "plannedQty" DECIMAL(20,6),
+    "rejectedQty" DECIMAL(20,6) NOT NULL DEFAULT 0,
     "id" TEXT NOT NULL,
     "tenantId" TEXT NOT NULL,
     "no" TEXT NOT NULL,
@@ -332,6 +356,7 @@ CREATE TABLE "ProductionRun" (
     "productId" TEXT NOT NULL,
     "variantId" TEXT,
     "recipeId" TEXT,
+    "planId" TEXT,
     "qtyOut" DECIMAL(20,6) NOT NULL,
     "materialCost" DECIMAL(20,6) NOT NULL,
     "otherCost" DECIMAL(20,6) NOT NULL,
@@ -3037,3 +3062,43 @@ ALTER TABLE "Shift" ADD CONSTRAINT "Shift_tenantId_warehouseId_fkey" FOREIGN KEY
 
 -- AddForeignKey
 ALTER TABLE "Timesheet" ADD CONSTRAINT "Timesheet_tenantId_employeeId_fkey" FOREIGN KEY ("tenantId", "employeeId") REFERENCES "Employee"("tenantId", "id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- Rejections (rejected goods documents)
+CREATE TABLE "Rejection" (
+  "id" TEXT NOT NULL,
+  "tenantId" TEXT NOT NULL,
+  "no" TEXT NOT NULL,
+  "warehouseId" TEXT NOT NULL,
+  "productId" TEXT NOT NULL,
+  "variantId" TEXT,
+  "quantity" DECIMAL(20,6) NOT NULL,
+  "reason" TEXT NOT NULL,
+  "note" TEXT,
+  "status" TEXT NOT NULL DEFAULT 'PENDING',
+  "unitCost" DECIMAL(20,6),
+  "value" DECIMAL(20,6),
+  "raisedBy" TEXT NOT NULL,
+  "raisedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "decidedBy" TEXT,
+  "decidedAt" TIMESTAMP(3),
+  "decisionNote" TEXT,
+  CONSTRAINT "Rejection_pkey" PRIMARY KEY ("id"),
+  CONSTRAINT "Rejection_quantity_check" CHECK ("quantity" > 0),
+  CONSTRAINT "Rejection_status_check" CHECK ("status" IN ('PENDING','APPROVED','DECLINED'))
+);
+CREATE UNIQUE INDEX "Rejection_tenantId_no_key" ON "Rejection"("tenantId","no");
+CREATE INDEX "Rejection_tenantId_raisedAt_idx" ON "Rejection"("tenantId","raisedAt");
+ALTER TABLE "Rejection" ADD CONSTRAINT "Rejection_tenantId_fkey" FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "Rejection" ADD CONSTRAINT "Rejection_tenantId_warehouseId_fkey" FOREIGN KEY ("tenantId","warehouseId") REFERENCES "Warehouse"("tenantId","id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "Rejection" ADD CONSTRAINT "Rejection_tenantId_productId_fkey" FOREIGN KEY ("tenantId","productId") REFERENCES "Product"("tenantId","id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- Production plans
+CREATE UNIQUE INDEX "ProductionPlan_tenantId_id_key" ON "ProductionPlan"("tenantId", "id");
+CREATE UNIQUE INDEX "ProductionPlan_tenantId_no_key" ON "ProductionPlan"("tenantId", "no");
+CREATE INDEX "ProductionPlan_tenantId_status_dueDate_idx" ON "ProductionPlan"("tenantId", "status", "dueDate");
+CREATE INDEX "ProductionRun_tenantId_planId_idx" ON "ProductionRun"("tenantId", "planId");
+ALTER TABLE "ProductionPlan" ADD CONSTRAINT "ProductionPlan_tenantId_fkey" FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "ProductionPlan" ADD CONSTRAINT "ProductionPlan_tenantId_warehouseId_fkey" FOREIGN KEY ("tenantId", "warehouseId") REFERENCES "Warehouse"("tenantId", "id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "ProductionPlan" ADD CONSTRAINT "ProductionPlan_tenantId_productId_fkey" FOREIGN KEY ("tenantId", "productId") REFERENCES "Product"("tenantId", "id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "ProductionPlan" ADD CONSTRAINT "ProductionPlan_tenantId_variantId_fkey" FOREIGN KEY ("tenantId", "variantId") REFERENCES "ProductVariant"("tenantId", "id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "ProductionRun" ADD CONSTRAINT "ProductionRun_tenantId_planId_fkey" FOREIGN KEY ("tenantId", "planId") REFERENCES "ProductionPlan"("tenantId", "id") ON DELETE RESTRICT ON UPDATE CASCADE;

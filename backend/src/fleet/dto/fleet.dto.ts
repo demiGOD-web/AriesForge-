@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsDateString, IsEnum, IsInt, IsNumber, IsOptional, IsString, Length, Max, Min, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsDateString, IsEnum, IsIn, IsInt, IsNumber, IsOptional, IsString, Length, Max, Min, ValidateNested } from 'class-validator';
 
 const num = { maxDecimalPlaces: 6 } as const;
 const T = () => Type(() => Number);
@@ -68,7 +68,7 @@ export class FuelDto {
   @T() @IsNumber(num) @Min(0) @Max(1e12) cost!: number;
   @T() @IsInt() @Min(0) @Max(10_000_000) odometer!: number;
   @IsOptional() @IsDateString() loggedOn?: string;
-  @IsOptional() @IsString() @Length(1, 40) paidWith?: string;
+  @IsOptional() @IsIn(['cash', 'bank', 'owner']) paidWith?: string;
   @IsOptional() @IsString() @Length(1, 300) note?: string;
 }
 export class RejectFuelDto {

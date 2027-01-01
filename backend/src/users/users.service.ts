@@ -51,6 +51,22 @@ export class UsersService {
     }, { action: 'USER_ROLE_CHANGED', entityType: 'User', entityId: r => r.userId, metadata: r => ({ to: r.role }) });
   }
 
+  async reactivate(tenantId: string, targetUserId: string, actorId: string, actorRole: UserRole) {
+    return this.tenantDb.runAudited(tenantId, actorId, async tx => {
+      const key = { tenantId_userId: { tenantId, userId: targetUserId } };
+      const target = await tx.tenantMembership.findUnique({ where: key });
+      if (!target) throw new NotFoundException('Company membership not found');
+      if (target.role === UserRole.OWNER) throw new ForbiddenException('The owner membership cannot be changed here');
+      if (target.role === UserRole.ADMIN && actorRole !== UserRole.OWNER) throw new ForbiddenException('Only the owner can reactivate an administrator');
+      if (target.isActive) throw new ConflictException('This user is already active');
+      const plan = await tx.tenant.findUnique({ where: { id: tenantId }, select: { maxUsers: true } });
+      if (!isWithinLimit(await tx.tenantMembership.count({ where: { tenantId, isActive: true } }), plan?.maxUsers)) {
+        throw new ForbiddenException('Your plan\'s user limit has been reached. Contact support to upgrade.');
+      }
+      return tx.tenantMembership.update({ where: key, data: { isActive: true } });
+    }, { action: 'USER_REACTIVATED', entityType: 'User', entityId: r => r.userId, metadata: r => ({ role: r.role }) });
+  }
+
   async deactivate(tenantId: string, targetUserId: string, actorId: string, actorRole: UserRole) {
     if (targetUserId === actorId) throw new UnprocessableEntityException('You cannot deactivate your own membership');
     return this.tenantDb.runAudited(tenantId, actorId, async tx => {

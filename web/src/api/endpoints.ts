@@ -20,6 +20,10 @@ import type {
   CreateVariantInput,
   CreateProductSpecInput,
   CreateProductionRunInput,
+  ConsumptionReport,
+  PlanOverview,
+  PlanStatus,
+  YieldReport,
   CreatePurchaseOrderInput,
   CreateRecipeInput,
   CreateSupplierInput,
@@ -39,6 +43,7 @@ import type {
   QualityInstrument,
   Recipe,
   RecipeKind,
+  RecipePreview,
   StockRow,
   Supplier,
   SupplierBill,
@@ -185,7 +190,7 @@ export const procurementApi = {
     return apiRequest<PurchaseOrder>('/procurement/purchase-orders', { method: 'POST', body: input });
   },
   approvePurchaseOrder(id: string): Promise<PurchaseOrder> { return apiRequest<PurchaseOrder>(`/procurement/purchase-orders/${encodeURIComponent(id)}/approve`, { method: 'POST', body: {} }); },
-  receivePurchaseOrder(id: string, input: { warehouseId: string; lines?: Array<{ itemId: string; quantity: number; expiryAt?: string; supplierLot?: string }>; deliveryNote?: string; notes?: string }): Promise<PurchaseOrder> { return apiRequest<PurchaseOrder>(`/procurement/purchase-orders/${encodeURIComponent(id)}/receipts`, { method: 'POST', body: input }); },
+  receivePurchaseOrder(id: string, input: { warehouseId: string; lines?: Array<{ itemId: string; quantity: number; expiryAt?: string; supplierLot?: string }>; deliveryNote?: string; notes?: string }): Promise<PurchaseOrder & { receiptWarnings?: Array<{ level: 'info' | 'warn'; kind: string; message: string }> }> { return apiRequest<PurchaseOrder & { receiptWarnings?: Array<{ level: 'info' | 'warn'; kind: string; message: string }> }>(`/procurement/purchase-orders/${encodeURIComponent(id)}/receipts`, { method: 'POST', body: input }); },
   cancelPurchaseOrder(id: string, reason: string): Promise<PurchaseOrder> { return apiRequest<PurchaseOrder>(`/procurement/purchase-orders/${encodeURIComponent(id)}/cancel`, { method: 'POST', body: { reason } }); },
   closePurchaseOrder(id: string, reason: string): Promise<PurchaseOrder> { return apiRequest<PurchaseOrder>(`/procurement/purchase-orders/${encodeURIComponent(id)}/close`, { method: 'POST', body: { reason } }); },
   matchPurchaseOrder(id: string): Promise<PurchaseOrderMatch> { return apiRequest<PurchaseOrderMatch>(`/procurement/purchase-orders/${encodeURIComponent(id)}/match`); },
@@ -242,6 +247,10 @@ export const recipesApi = {
   get(id: string): Promise<Recipe> {
     return apiRequest<Recipe>(`/recipes/${encodeURIComponent(id)}`);
   },
+  preview(id: string, outputQty: number): Promise<RecipePreview> {
+    const qs = new URLSearchParams({ outputQty: String(outputQty) });
+    return apiRequest<RecipePreview>(`/recipes/${encodeURIComponent(id)}/preview?${qs.toString()}`);
+  },
   create(input: CreateRecipeInput): Promise<Recipe> {
     return apiRequest<Recipe>('/recipes', { method: 'POST', body: input });
   },
@@ -254,6 +263,23 @@ export const recipesApi = {
 };
 
 export const productionApi = {
+  plans(): Promise<PlanOverview> {
+    return apiRequest<PlanOverview>('/production/plans');
+  },
+  createPlan(input: { warehouseId: string; productId: string; variantId?: string; qty: number; dueDate: string; notes?: string }): Promise<unknown> {
+    return apiRequest('/production/plans', { method: 'POST', body: input });
+  },
+  setPlanStatus(id: string, status: PlanStatus): Promise<unknown> {
+    return apiRequest(`/production/plans/${encodeURIComponent(id)}/status`, { method: 'PATCH', body: { status } });
+  },
+  consumption(params: { from: string; to: string; previousFrom: string }): Promise<ConsumptionReport> {
+    return apiRequest<ConsumptionReport>(`/production/reports/consumption?${new URLSearchParams(params).toString()}`);
+  },
+  yieldReport(params: { from: string; to: string; warehouseId?: string }): Promise<YieldReport> {
+    const qs = new URLSearchParams({ from: params.from, to: params.to });
+    if (params.warehouseId) qs.set('warehouseId', params.warehouseId);
+    return apiRequest<YieldReport>(`/production/reports/yield?${qs.toString()}`);
+  },
   suggest(params: { productId: string; variantId?: string; qty?: number }): Promise<ProductionSuggestion> {
     const qs = new URLSearchParams({ productId: params.productId });
     if (params.variantId) qs.set('variantId', params.variantId);

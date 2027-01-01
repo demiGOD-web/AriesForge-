@@ -117,10 +117,10 @@ test('exchange rates parse to twelve decimals', () => {
 const Setup = loadTs('src/accounting/accounting-setup.service.ts', { ...stubs, '../database/tenant-prisma.service': { TenantPrismaService: class {} }, '../common/tenant-context/tenant-principal': {} });
 test('every role has an account type, and every role in the schema is covered', () => {
   const roles = ((read('prisma/schema.prisma').match(/^enum AccountRole \{([\s\S]*?)^\}/m) || [])[1] || '').split('\n').map((l) => l.trim()).filter((l) => /^[A-Z_]+$/.test(l));
-  assert.equal(roles.length, 24);
+  assert.equal(roles.length, 26);
   for (const r of roles) assert.ok(Setup.ROLE_TYPE[r], r);
   for (const row of Setup.STANDARD_CHART) assert.equal(Setup.ROLE_TYPE[row.role], row.type);
-  assert.equal(new Set(Setup.STANDARD_CHART.map((x) => x.role)).size, 24);
+  assert.equal(new Set(Setup.STANDARD_CHART.map((x) => x.role)).size, 26);
   assert.equal(new Set(Setup.STANDARD_CHART.map((x) => x.code)).size, Setup.STANDARD_CHART.length);
 });
 test('dates must be real days', () => {
@@ -148,20 +148,21 @@ test('closing a period is for accountants; opening one again is for the owner', 
 
 // ---------- posting ----------
 const Post = loadTs('src/accounting/posting.service.ts', { ...stubs, '../database/tenant-prisma.service': { TenantPrismaService: class {} }, '../numbering/document-number.service': { DocumentNumberService: class {} }, '../numbering/document-keys': { DOCUMENT_KEYS: { SALE: { prefix: 'SAL-' }, RETURN: { prefix: 'RTN-' }, PRODUCTION_RUN: { prefix: 'PRD-' }, STOCK_TRANSFER: { prefix: 'STX-' }, GOODS_RECEIPT: { prefix: 'GRN-' } } } });
-function postWorld({ locked, withMaps = true } = {}) {
+function postWorld({ locked, withMaps = true, maps: own } = {}) {
   const S = { journals: [], lines: [], n: 0, invoices: [], moves: [] };
   const session = { id: 's1', no: 'TSN-1', status: 'CLOSED', closedAt: new Date('2026-03-10T18:00:00Z'), till: { code: 'T1', warehouse: { branchId: 'br1' } }, counts: [], cashMovements: [],
     sales: [{ exchangeRateToBase: new Dec('1'), payments: [{ method: 'CASH', amount: new Dec('20') }], lines: [{ lineNet: new Dec('18'), taxAmount: new Dec('2'), quantity: new Dec('2'), unitCost: new Dec('4') }] }], returns: [] };
-  const maps = withMaps ? Object.entries(A).map(([role, accountId]) => ({ role, accountId })) : [];
+  const maps = own || withMaps ? Object.entries(own ?? A).map(([role, accountId]) => ({ role, accountId })) : [];
   const tx = {
     tenant: { findUnique: async () => ({ baseCurrencyCode: 'USD' }) }, accountMapping: { findMany: async () => maps },
     accountingSetting: { findFirst: async () => (locked ? { lockedThrough: new Date(locked) } : null) },
     tillSession: { findMany: async ({ where }) => (where.id.notIn.includes('s1') ? [] : [{ id: 's1', no: 'TSN-1', closedAt: session.closedAt }]), findFirst: async () => session },
+    fuelLog: { findMany: async ({ where }) => (S.fuel && !where.id.notIn.includes(S.fuel.id) ? [S.fuel] : []), findFirst: async () => S.fuel ?? null },
     goodsReceipt: { findMany: async () => [] }, documentSequence: { findMany: async () => [] },
     supplierInvoice: { findMany: async () => (S.invoices || []).filter((i) => !i.where), findFirst: async () => S.invoice }, supplierPayment: { findMany: async () => [], findFirst: async () => S.payment },
-    payrollRun: { findMany: async () => [], findFirst: async () => S.run }, stockMovement: { findMany: async () => (S.moves || []), findFirst: async () => S.move }, productionRun: { findMany: async () => [] }, customerPayment: { findMany: async () => (S.custPays || []), findFirst: async () => S.custPay },
+    invoice: { findMany: async () => [] }, payrollRun: { findMany: async () => [], findFirst: async () => S.run }, stockMovement: { findMany: async () => (S.moves || []), findFirst: async () => S.move }, productionRun: { findMany: async () => [] }, customerPayment: { findMany: async () => (S.custPays || []), findFirst: async () => S.custPay },
     purchaseOrder: { findFirst: async () => ({ branchId: 'br-po' }) }, branch: { findFirst: async () => ({ id: 'br-first' }) },
-    journalEntry: { findMany: async () => S.journals.map((j) => ({ sourceType: j.sourceType, sourceId: j.sourceId })), create: async ({ data }) => { const j = { id: 'j' + ++S.n, ...data, status: 'DRAFT' }; S.journals.push(j); return j; }, updateMany: async ({ where }) => { const j = S.journals.find((x) => x.id === where.id && x.status === where.status); if (j) j.status = 'POSTED'; return { count: j ? 1 : 0 }; } },
+    journalEntry: { findMany: async () => S.journals.map((j) => ({ sourceType: j.sourceType, sourceId: j.sourceId, journalNumber: j.journalNumber })), create: async ({ data }) => { const j = { id: 'j' + ++S.n, ...data, status: 'DRAFT' }; S.journals.push(j); return j; }, updateMany: async ({ where }) => { const j = S.journals.find((x) => x.id === where.id && x.status === where.status); if (j) j.status = 'POSTED'; return { count: j ? 1 : 0 }; } },
     journalLine: { createMany: async ({ data }) => { S.lines.push(...data); } },
   };
   const db = { run: async (t, work) => work(tx), runAudited: async (t, u2, work) => work(tx) };
@@ -289,4 +290,30 @@ test('a customer payment is posted once, as its own source, and a voided one is 
   const j = w.S.journals.find((x) => x.sourceType === 'CUSTOMER_PAYMENT');
   assert.ok(j); assert.equal(j.branchId, 'br1'); assert.match(j.description, /Cafe One/);
   assert.equal(w.S.lines.filter((l) => l.journalEntryId === j.id).reduce((a, l) => a + Number(l.baseDebit), 0), 75);
+});
+
+test('an approved fuel entry is booked once, to the account for who paid', async () => {
+  const w = postWorld();
+  w.S.fuel = { id: 'f1', decidedAt: new Date('2026-03-12T09:00:00Z'), cost: new Dec('50'), litres: '10', paidWith: 'bank', vehicle: { name: 'Van' } };
+  const booked = await w.svc.postFuel('T', 'u', 'f1');
+  assert.match(booked.reason, /FUEL_EXPENSE/);
+  assert.equal(w.S.journals.length, 0);
+  const ready = postWorld({ maps: { FUEL_EXPENSE: 'fuel', BANK: 'bank' } });
+  ready.S.fuel = w.S.fuel;
+  ready.S.journals.length = 0;
+  const first = await ready.svc.postFuel('T', 'u', 'f1');
+  assert.ok(first.journalNumber);
+  assert.deepEqual(ready.S.lines.map((l) => [l.accountId, String(l.debit), String(l.credit)]).length, 2);
+  assert.equal((await ready.svc.pending('T')).filter((d) => d.type === 'FUEL_LOG').length, 0);
+  const none = await w.svc.postFuel('T', 'u', 'f1');
+  assert.match(none.reason, /FUEL_EXPENSE/);
+  assert.equal(w.S.journals.length, 0);
+});
+
+test('fuel plan: balanced, and each way of paying has its own account', () => {
+  const acc = { FUEL_EXPENSE: 'fuel', CASH: 'cash', BANK: 'bank', OWNER_FUNDS: 'own' };
+  for (const [how, id] of [['cash', 'cash'], ['bank', 'bank'], ['owner', 'own']]) {
+    const plan = P.planFuel(50_000_000n, P.FUEL_PAID_WITH[how], acc);
+    assert.deepEqual(plan.lines.map((l) => [l.accountId, l.debit, l.credit]), [['fuel', 50_000_000n, 0n], [id, 0n, 50_000_000n]]);
+  }
 });

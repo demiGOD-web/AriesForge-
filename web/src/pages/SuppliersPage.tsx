@@ -17,6 +17,7 @@ export function SuppliersPage() {
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [paymentTermsDays, setPaymentTermsDays] = useState('30');
+  const [reusesBatchCodes, setReusesBatchCodes] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -42,6 +43,13 @@ export function SuppliersPage() {
     finally { setSaving(false); }
   }
 
+  async function toggleBatchReuse(supplier: Supplier) {
+    setSaving(true); setError('');
+    try { await procurementApi.updateSupplier(supplier.id, { reusesBatchCodes: !supplier.reusesBatchCodes }); await load(); }
+    catch (err) { setError(err instanceof ApiError ? err.message : 'Could not update supplier batch settings.'); }
+    finally { setSaving(false); }
+  }
+
   async function handleCreate(e: FormEvent) {
     e.preventDefault();
     setSaving(true);
@@ -52,11 +60,13 @@ export function SuppliersPage() {
         email: email.trim() || undefined,
         phone: phone.trim() || undefined,
         paymentTermsDays: paymentTermsDays ? Number(paymentTermsDays) : undefined,
+        reusesBatchCodes,
       });
       setOpen(false);
       setName('');
       setEmail('');
       setPhone('');
+      setReusesBatchCodes(false);
       await load();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not create supplier.');
@@ -102,6 +112,7 @@ export function SuppliersPage() {
                   <th>Phone</th>
                   <th>Email</th>
                   <th className="text-right">Terms (days)</th>
+                  <th>Batch codes</th>
                   <th>Status</th>
                   <th>Actions</th>
                 </tr>
@@ -114,6 +125,7 @@ export function SuppliersPage() {
                     <td>{s.phone || '—'}</td>
                     <td>{s.email || '—'}</td>
                     <td className="text-right">{s.paymentTermsDays ?? '—'}</td>
+                    <td><button type="button" className="btn btn-sm" disabled={saving} onClick={() => void toggleBatchReuse(s)}>{s.reusesBatchCodes ? 'Reuse allowed' : 'Unique codes'}</button></td>
                     <td><StatusBadge status={s.isActive === false ? 'INACTIVE' : 'ACTIVE'} /></td>
                     <td><button type="button" className="btn btn-sm" disabled={saving} onClick={() => void toggleSupplier(s)}>{s.isActive === false ? 'Reactivate' : 'Deactivate'}</button></td>
                   </tr>
@@ -170,6 +182,7 @@ export function SuppliersPage() {
                 />
               </div>
             </div>
+            <label className="toolbar"><input type="checkbox" checked={reusesBatchCodes} onChange={(e) => setReusesBatchCodes(e.target.checked)}/> This supplier reuses printed batch codes across deliveries</label>
             <div className="modal-footer">
               <button type="button" className="btn" onClick={() => setOpen(false)}>
                 Cancel

@@ -1,3 +1,4 @@
+import { RejectionsModule } from './rejections/rejections.module';
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
@@ -36,5 +37,5 @@ import { AssistantModule } from './assistant/assistant.module';
 import { LegalModule } from './legal/legal.module';
 import { SyncModule } from './sync/sync.module';
 
-@Module({ imports: [ConfigModule.forRoot({ isGlobal: true }), ThrottlerModule.forRoot([{ ttl: 60_000, limit: 60 }]), DatabaseModule, AuthModule, BranchesModule, CustomersModule, ProductsModule, TenantModule, UsersModule, AccountingModule, BankingModule, ReceivablesModule, QualityModule, CrmModule, FleetModule, MaintenanceModule, ShiftsModule, InventoryModule, NumberingModule, RecipesModule, ProductionModule, LotsModule, TransfersModule, InvoicesModule, ExchangeRatesModule, ProcurementModule, SalesModule, AuditModule, PayrollModule, HealthModule, AiClientModule, PlatformModule, AssistantModule, LegalModule, SyncModule], providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }] })
+@Module({ imports: [ConfigModule.forRoot({ isGlobal: true }), ThrottlerModule.forRoot([{ ttl: 60_000, limit: 60 }]), DatabaseModule, AuthModule, BranchesModule, CustomersModule, ProductsModule, TenantModule, UsersModule, AccountingModule, BankingModule, ReceivablesModule, QualityModule, CrmModule, FleetModule, MaintenanceModule, ShiftsModule, InventoryModule, NumberingModule, RecipesModule, RejectionsModule, ProductionModule, LotsModule, TransfersModule, InvoicesModule, ExchangeRatesModule, ProcurementModule, SalesModule, AuditModule, PayrollModule, HealthModule, AiClientModule, PlatformModule, AssistantModule, LegalModule, SyncModule], providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }] })
 export class AppModule {}

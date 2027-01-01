@@ -3,7 +3,7 @@
  * Pure functions: no database, easy to test.
  */
 export type MicroLine = { materialId?: string | null; componentId?: string | null; qty: bigint };
-export type MicroRecipe = { id: string; batchQty: bigint; lines: MicroLine[] };
+export type MicroRecipe = { id: string; batchQty: bigint; otherCost?: bigint; lines: MicroLine[] };
 
 export const MAX_DEPTH = 6;
 

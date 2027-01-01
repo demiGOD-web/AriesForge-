@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Calculator, Plus, RefreshCw } from 'lucide-react';
+import { Calculator } from 'lucide-react';
 import { ApiError } from '../api/client';
 import { inventoryApi, productionApi, productsApi } from '../api/endpoints';
 import { Modal } from '../components/Modal';
 import { formatDate, formatNumber } from '../components/StatusBadge';
-import type { Product, ProductionRun, ProductionSuggestion, Warehouse } from '../types/api';
+import type { Product, ProductionPlan, ProductionRun, ProductionSuggestion, Warehouse } from '../types/api';
 
 export function ProductionPage() {
   const [runs, setRuns] = useState<ProductionRun[]>([]);
@@ -21,6 +21,11 @@ export function ProductionPage() {
   const [productId, setProductId] = useState('');
   const [variantId, setVariantId] = useState('');
   const [qtyOut, setQtyOut] = useState('1');
+  const [plannedQty, setPlannedQty] = useState('');
+  const [plans, setPlans] = useState<ProductionPlan[]>([]);
+  const [planId, setPlanId] = useState('');
+  const [rejectedQty, setRejectedQty] = useState('');
+  const [tab, setTab] = useState<'runs' | 'yield'>('runs');
   const [notes, setNotes] = useState('');
   const [suggestion, setSuggestion] = useState<ProductionSuggestion | null>(null);
   const [actualQtys, setActualQtys] = useState<Record<string, string>>({});
@@ -29,10 +34,16 @@ export function ProductionPage() {
     setLoading(true);
     setError('');
     try {
+      const allRuns = async () => {
+        const out: ProductionRun[] = [];
+        for (let skip = 0; ; skip += 500) {
+          const page = await productionApi.listRuns({ warehouseId: warehouseFilter !== 'ALL' ? warehouseFilter : undefined, take: 500, skip });
+          out.push(...page);
+          if (page.length < 500) return out;
+        }
+      };
       const [runRows, whRows, productRows] = await Promise.all([
-        productionApi.listRuns({
-          warehouseId: warehouseFilter !== 'ALL' ? warehouseFilter : undefined,
-        }),
+        allRuns(),
         inventoryApi.listWarehouses(false),
         productsApi.list(false),
       ]);
@@ -57,6 +68,15 @@ export function ProductionPage() {
     [finishedProducts, productId],
   );
 
+  // Open plans are loaded when the form opens; a run can be posted without one.
+  useEffect(() => {
+    if (!open) return;
+    setPlanId('');
+    productionApi.plans().then((o) => setPlans(o.plans.filter((p) => p.status === 'PLANNED' || p.status === 'IN_PROGRESS'))).catch(() => setPlans([]));
+  }, [open]);
+  const matchingPlans = plans.filter((p) => p.warehouse.id === warehouseId && p.product.id === productId && (p.variant?.id || '') === variantId);
+  const linkedPlanId = matchingPlans.some((p) => p.id === planId) ? planId : '';
+
   async function handleSuggest() {
     if (!productId || !(Number(qtyOut) > 0)) {
       setError('Select a product and enter a valid output quantity first.');
@@ -68,7 +88,7 @@ export function ProductionPage() {
       const res = await productionApi.suggest({
         productId,
         variantId: variantId || undefined,
-        qty: Number(qtyOut),
+        qty: Number(qtyOut) + Number(rejectedQty || 0),
       });
       setSuggestion(res);
       const nextQtys: Record<string, string> = {};
@@ -104,7 +124,10 @@ export function ProductionPage() {
         warehouseId,
         productId,
         variantId: variantId || undefined,
+        planId: linkedPlanId || undefined,
         qtyOut: Number(qtyOut),
+        plannedQty: plannedQty ? Number(plannedQty) : undefined,
+        rejectedQty: rejectedQty ? Number(rejectedQty) : undefined,
         lines: customLines,
         notes: notes.trim() || undefined,
       });
@@ -113,6 +136,8 @@ export function ProductionPage() {
       setProductId('');
       setVariantId('');
       setQtyOut('1');
+      setPlannedQty('');
+      setRejectedQty('');
       setNotes('');
       setSuggestion(null);
       setActualQtys({});
@@ -124,33 +149,28 @@ export function ProductionPage() {
     }
   }
 
+  const sum = (list: ProductionRun[], f: (r: ProductionRun) => number) => list.reduce((t, r) => t + f(r), 0);
+  const planned = runs.filter((r) => Number(r.plannedQty) > 0);
+  const plannedTotal = sum(planned, (r) => Number(r.plannedQty));
+  const goodPct = plannedTotal ? (sum(planned, (r) => Number(r.qtyOut)) / plannedTotal) * 100 : null;
+  const today = new Date().toDateString();
   return (
     <div>
       <div className="page-header">
-        <div>
-          <h1 className="page-title">Production Runs</h1>
-          <p className="page-subtitle">
-            Append-only production backed by <span className="mono">/api/production/runs</span> — deducts materials and receives finished goods atomically.
-          </p>
-        </div>
+        <div><h1 className="page-title">Production</h1><p className="page-subtitle">Runs consume raw material and add finished goods. Yield is good output against plan.</p></div>
         <div className="toolbar">
-          <button type="button" className="btn" onClick={() => void load()} disabled={loading}>
-            <RefreshCw size={15} />
-            <span>Refresh</span>
-          </button>
-          <button type="button" className="btn btn-primary" onClick={() => setOpen(true)}>
-            <Plus size={15} />
-            <span>Record run</span>
-          </button>
+          <button type="button" className="btn" onClick={() => setTab(tab === 'yield' ? 'runs' : 'yield')}>{tab === 'yield' ? 'Runs' : 'Yield & variance'}</button>
+          <button type="button" className="btn btn-primary" onClick={() => setOpen(true)}>New production run</button>
         </div>
       </div>
-
-      {error ? <div className="alert alert-danger">{error}</div> : null}
-
-      <div className="card">
-        <div className="card-header">
-          <div className="toolbar">
-            <select
+      {error && !open ? <div className="alert alert-danger">{error}</div> : null}
+      <div className="kpi-row">
+        <div className="kpi"><span>Runs recorded</span><strong>{runs.length}</strong><small>{runs.filter((r) => new Date(r.producedAt || r.createdAt || 0).toDateString() === today).length} today</small></div>
+        <div className="kpi"><span>Units produced</span><strong>{formatNumber(sum(runs, (r) => Number(r.qtyOut)))}</strong><small>Good output</small></div>
+        <div className="kpi"><span>Good yield</span><strong>{goodPct === null ? '—' : `${goodPct.toFixed(1)}%`}</strong><small>{plannedTotal ? `of ${formatNumber(plannedTotal)} planned` : 'No planned quantities yet'}</small></div>
+        <div className="kpi warn"><span>Rejected</span><strong>{formatNumber(sum(runs, (r) => Number(r.rejectedQty || 0)))}</strong><small>Units spoilt in runs</small></div>
+      </div>
+      <div className="toolbar mb-16"><select
               className="select"
               value={warehouseFilter}
               onChange={(e) => setWarehouseFilter(e.target.value)}
@@ -161,50 +181,14 @@ export function ProductionPage() {
                   {w.name} ({w.code})
                 </option>
               ))}
-            </select>
-          </div>
-          <span className="muted">{runs.length} runs</span>
-        </div>
-
-        <div className="table-wrap">
-          {runs.length === 0 ? (
-            <div className="empty-state">
-              {loading ? 'Loading production runs...' : 'No production runs recorded yet.'}
-            </div>
-          ) : (
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Date</th>
-                  <th>Run #</th>
-                  <th>Location</th>
-                  <th>Product</th>
-                  <th className="text-right">Qty out</th>
-                  <th className="text-right">Material cost</th>
-                  <th className="text-right">Total cost</th>
-                  <th className="text-right">Unit cost</th>
-                </tr>
-              </thead>
-              <tbody>
-                {runs.map((run) => (
-                  <tr key={run.id}>
-                    <td>{formatDate(run.producedAt || run.createdAt)}</td>
-                    <td className="mono">{run.no || run.id.slice(0, 8)}</td>
-                    <td>{run.warehouse?.name || run.warehouseId}</td>
-                    <td>{run.product?.name || run.productId}</td>
-                    <td className="text-right">
-                      {formatNumber(run.qtyOut)} {run.product?.unit || ''}
-                    </td>
-                    <td className="text-right">{formatNumber(run.materialCost)}</td>
-                    <td className="text-right">{formatNumber(run.totalCost)}</td>
-                    <td className="text-right">{formatNumber(run.unitCost)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </div>
-      </div>
+            </select></div>
+      <div className="card"><div className="table-wrap">
+        {loading ? <p className="muted">Loading…</p> : (
+          <table className="data-table"><thead><tr><th>Run</th><th>Date</th><th>Location</th><th>Product</th><th>Planned</th><th>Good</th><th>Rejected</th><th>{tab === 'yield' ? 'Yield' : 'Unit cost'}</th>{tab === 'yield' ? <th>Short / over</th> : null}</tr></thead><tbody>
+            {(tab === 'yield' ? planned : runs).map((run) => <tr key={run.id}><td className="mono">{run.no || run.id.slice(0, 8)}</td><td>{formatDate(run.producedAt || run.createdAt)}</td><td>{run.warehouse?.name || run.warehouseId}</td><td>{run.product?.name || run.productId}</td><td>{run.plannedQty ? formatNumber(run.plannedQty) : '—'}</td><td>{formatNumber(run.qtyOut)}</td><td>{formatNumber(run.rejectedQty || 0)}</td><td>{tab === 'yield' ? `${((Number(run.qtyOut) / Number(run.plannedQty)) * 100).toFixed(1)}%` : formatNumber(run.unitCost)}</td>{tab === 'yield' ? <td>{formatNumber(Number(run.qtyOut) - Number(run.plannedQty))}</td> : null}</tr>)}
+          </tbody></table>
+        )}
+      </div></div>
 
       {open ? (
         <Modal title="Record production run" onClose={() => setOpen(false)}>
@@ -272,8 +256,13 @@ export function ProductionPage() {
                 </div>
               ) : null}
 
+              {matchingPlans.length ? (
+                <div className="field"><label htmlFor="prodPlan">For plan</label><select id="prodPlan" className="select" value={linkedPlanId} onChange={(e) => setPlanId(e.target.value)}><option value="">No plan</option>{matchingPlans.map((p) => <option key={p.id} value={p.id}>{p.no} · {formatNumber(p.qty)} due {p.dueDate}</option>)}</select></div>
+              ) : null}
+              <div className="field"><label htmlFor="prodPlanned">Planned quantity</label><input id="prodPlanned" className="input" type="number" step="any" min="0.000001" value={plannedQty} onChange={(e) => setPlannedQty(e.target.value)} /></div>
+              <div className="field"><label htmlFor="prodRejected">Rejected in this run</label><input id="prodRejected" className="input" type="number" step="any" min="0" value={rejectedQty} onChange={(e) => { setRejectedQty(e.target.value); setSuggestion(null); }} /></div>
               <div className="field">
-                <label htmlFor="prodQty">Quantity made</label>
+                <label htmlFor="prodQty">Good quantity made</label>
                 <input
                   id="prodQty"
                   className="input"

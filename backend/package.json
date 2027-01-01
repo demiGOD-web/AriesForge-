@@ -27,10 +27,11 @@
     "test:behavior": "node --test test/security-behavior.test.cjs test/audit-behavior.test.cjs test/platform-behavior.test.cjs test/platform-ai-behavior.test.cjs test/platform-security.test.cjs",
     "test:assistant": "node --test test/assistant-*.test.cjs",
     "test:docs": "node --test test/docs-routes.test.cjs",
-    "test:features": "node --test test/legal-acceptance.test.cjs test/sync.test.cjs test/sync-counts.test.cjs test/foundations.test.cjs test/production.test.cjs",
-    "test:erp": "node --test test/lots-transfers.test.cjs test/procurement.test.cjs test/sales.test.cjs test/accounting.test.cjs test/banking.test.cjs test/receivables.test.cjs test/quality.test.cjs test/crm.test.cjs test/fleet.test.cjs test/maintenance.test.cjs test/shifts.test.cjs test/legacy-import.test.cjs test/legacy-parity.test.cjs",
+    "test:features": "node --test test/legal-acceptance.test.cjs test/sync.test.cjs test/sync-counts.test.cjs test/foundations.test.cjs test/production.test.cjs test/planning.test.cjs",
+    "test:erp": "node --test test/lots-transfers.test.cjs test/procurement.test.cjs test/sales.test.cjs test/accounting.test.cjs test/banking.test.cjs test/receivables.test.cjs test/invoices.test.cjs test/quality.test.cjs test/crm.test.cjs test/fleet.test.cjs test/maintenance.test.cjs test/shifts.test.cjs test/legacy-import.test.cjs test/legacy-parity.test.cjs test/rejections.test.cjs",
     "legacy:import": "node scripts/legacy-import/run.cjs",
-    "test:all": "npm run test:security && npm run test:deployment && npm run test:migrations && npm run test:behavior && npm run test:assistant && npm run test:features && npm run test:erp && npm run test:docs"
+    "test:all": "npm run test:security && npm run test:deployment && npm run test:migrations && npm run test:behavior && npm run test:assistant && npm run test:features && npm run test:erp && npm run test:docs",
+    "test:recipe-math": "node --experimental-strip-types --test test/recipe-math.test.mjs"
   },
   "dependencies": {
     "@nestjs/common": "^10.4.15",

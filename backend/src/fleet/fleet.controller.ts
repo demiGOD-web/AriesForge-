@@ -7,6 +7,7 @@ import { RolesGuard } from '../common/guards/roles.guard';
 import { TenantGuard } from '../common/guards/tenant.guard';
 import { TenantPrincipal } from '../common/tenant-context/tenant-principal';
 import { AssignDto, CancelDto, DecideStopDto, DeliveryDto, DeliveryQueryDto, FuelDto, FuelQueryDto, RangeDto, RejectFuelDto, RouteDto, UpdateRouteDto, UpdateVehicleDto, VehicleDto } from './dto/fleet.dto';
+import { PostingService } from '../accounting/posting.service';
 import { FleetService } from './fleet.service';
 
 /**
@@ -15,11 +16,13 @@ import { FleetService } from './fleet.service';
  */
 const SETUP: UserRole[] = [UserRole.OWNER, UserRole.ADMIN, UserRole.MANAGER];
 const REVIEW: UserRole[] = [...SETUP, UserRole.ACCOUNTANT];
+/** Who may put something into the books; the same people as for other postings. */
+const BOOKS: UserRole[] = [UserRole.OWNER, UserRole.ADMIN, UserRole.ACCOUNTANT];
 const ALL: UserRole[] = [...REVIEW, UserRole.STAFF];
 
 @Controller('fleet') @UseGuards(JwtAuthGuard, TenantGuard, RolesGuard)
 export class FleetController {
-  constructor(private readonly fleet: FleetService) {}
+  constructor(private readonly fleet: FleetService, private readonly postings: PostingService) {}
   @Get('attention') @Roles(...REVIEW) attention(@CurrentPrincipal() p: TenantPrincipal) { return this.fleet.attention(p.tenantId); }
   @Get('costs') @Roles(...REVIEW) costs(@CurrentPrincipal() p: TenantPrincipal, @Query() q: RangeDto) { return this.fleet.costs(p.tenantId, q); }
 
@@ -41,8 +44,19 @@ export class FleetController {
   @Post('deliveries/:id/stops/:stopId/decide') @Roles(...ALL) decide(@CurrentPrincipal() p: TenantPrincipal, @Param('id') id: string, @Param('stopId') stopId: string, @Body() dto: DecideStopDto) { return this.fleet.decideDeliveryStop(p, id, stopId, dto); }
   @Post('deliveries/:id/cancel') @Roles(...SETUP) cancel(@CurrentPrincipal() p: TenantPrincipal, @Param('id') id: string, @Body() dto: CancelDto) { return this.fleet.cancelDelivery(p, id, dto); }
 
-  @Get('fuel-logs') @Roles(...ALL) fuelLogs(@CurrentPrincipal() p: TenantPrincipal, @Query() q: FuelQueryDto) { return this.fleet.fuelLogs(p.tenantId, q); }
+  @Get('fuel-logs') @Roles(...ALL) async fuelLogs(@CurrentPrincipal() p: TenantPrincipal, @Query() q: FuelQueryDto) {
+    const rows: Array<{ id: string }> = await this.fleet.fuelLogs(p.tenantId, q);
+    const booked = await this.postings.fuelJournals(p.tenantId, rows.map((r) => r.id));
+    return rows.map((r) => ({ ...r, journalNumber: booked.get(r.id) ?? null }));
+  }
   @Post('fuel-logs') @Roles(...ALL) logFuel(@CurrentPrincipal() p: TenantPrincipal, @Body() dto: FuelDto) { return this.fleet.logFuel(p, dto); }
-  @Post('fuel-logs/:id/approve') @Roles(...REVIEW) approveFuel(@CurrentPrincipal() p: TenantPrincipal, @Param('id') id: string) { return this.fleet.approveFuelEntry(p, id); }
+  @Post('fuel-logs/:id/approve') @Roles(...REVIEW) async approveFuel(@CurrentPrincipal() p: TenantPrincipal, @Param('id') id: string) {
+    const row = await this.fleet.approveFuelEntry(p, id);
+    if (!BOOKS.includes(p.role as UserRole)) return { ...row, books: { reason: 'Finance still has to post it to the accounts' } };
+    // The approval is already saved, so a problem with the books is reported, not thrown.
+    const books = await this.postings.postFuel(p.tenantId, p.userId, id).catch(() => ({ reason: 'It could not be posted; try again from this screen' }));
+    return { ...row, books };
+  }
+  @Post('fuel-logs/:id/post') @Roles(...BOOKS) postFuel(@CurrentPrincipal() p: TenantPrincipal, @Param('id') id: string) { return this.postings.postFuel(p.tenantId, p.userId, id); }
   @Post('fuel-logs/:id/reject') @Roles(...REVIEW) rejectFuel(@CurrentPrincipal() p: TenantPrincipal, @Param('id') id: string, @Body() dto: RejectFuelDto) { return this.fleet.rejectFuelEntry(p, id, dto.reason); }
 }

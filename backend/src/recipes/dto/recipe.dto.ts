@@ -34,8 +34,11 @@ export class UpdateRecipeDto {
   @IsOptional() @IsString() @Matches(/^[A-Za-z][A-Za-z0-9 ./%-]{0,15}$/) unit?: string;
   @IsOptional() @Type(() => Number) @IsNumber(QTY) @Min(0.000001) batchQty?: number;
   @IsOptional() @Type(() => Number) @IsNumber(QTY) @Min(0) otherCost?: number;
-  @IsOptional() @IsString() @Length(1, 2000) notes?: string;
+  /** An empty string clears the notes. */
+  @IsOptional() @IsString() @Length(0, 2000) notes?: string;
   @IsOptional() @IsBoolean() isActive?: boolean;
+  /** When sent, replaces all lines in the same transaction as the other changes. */
+  @IsOptional() @IsArray() @ArrayMinSize(1) @ArrayMaxSize(80) @ValidateNested({ each: true }) @Type(() => RecipeLineDto) lines?: RecipeLineDto[];
 }
 
 export class ReplaceLinesDto {

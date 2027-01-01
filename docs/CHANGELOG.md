@@ -1076,3 +1076,7 @@ It reports 9 failing files on the original v283 and 0 on this build.
 - Added Accounting & Finance workspace with chart of accounts, journal entries, automatic posting queue and core financial reports.
 - Connected to existing NestJS accounting endpoints; no backend or database changes.
 - Added standard chart initialisation, balanced draft journal creation, explicit journal posting, pending document posting, trial balance, P&L and balance sheet views.
+
+## 2027-01-01 — Frontend migration Stage 17: Manufacturing part 1
+
+- Added manufacturing planning (with a new `ProductionPlan` table), yield and variance, and materials consumption. See `docs/FRONTEND_MIGRATION_STAGE_17_IMPLEMENTATION.md`.

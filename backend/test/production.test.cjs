@@ -204,3 +204,18 @@ test('wiring: routes, roles, immutability and RLS/export cover the production ta
   for (const t of ['Recipe', 'RecipeLine', 'ProductionRun', 'ProductionRunLine']) { assert.ok(rls.includes(`'${t}'`), t + ' RLS'); assert.ok(exp.includes(`'${t}'`), t + ' export'); }
   assert.match(read('src/app.module.ts'), /RecipesModule[\s\S]*ProductionModule/);
 });
+
+test('recipes: list is costed; editing replaces lines with the other changes; guards hold', async () => {
+  const { w, flour, sugar, cake } = bakery(); const { recipes } = services(w);
+  const icing = await recipes.create(T, U, { kind: 'SUB_RECIPE', name: 'Icing', unit: 'kg', batchQty: 1, otherCost: 1, lines: [{ materialId: sugar.id, qty: 1 }] });
+  const base = await recipes.create(T, U, { productId: cake.id, batchQty: 2, otherCost: 3, lines: [{ materialId: flour.id, qty: 1 }, { componentId: icing.id, qty: 0.5 }] });
+  const row = (await recipes.list(T, {})).find((r) => r.id === base.id);
+  assert.equal(Number(row.cost.materialCost), 12.5); assert.equal(Number(row.cost.otherCost), 3.5); assert.equal(Number(row.cost.unitCost), 8);
+  await recipes.update(T, U, base.id, { batchQty: 4, notes: '', lines: [{ materialId: flour.id, qty: 3 }] });
+  assert.deepEqual(w.S.lines.filter((l) => l.recipeId === base.id).map((l) => Number(l.qty.toString())), [3]);
+  await assert.rejects(() => recipes.update(T, U, icing.id, { lines: [{ componentId: icing.id, qty: 1 }] }), /uses itself/);
+  await recipes.update(T, U, base.id, { lines: [{ componentId: icing.id, qty: 1 }] });
+  await assert.rejects(() => recipes.update(T, U, icing.id, { unit: 'g' }), /unit cannot change/);
+  await recipes.update(T, U, icing.id, { unit: 'kg', name: 'White icing' });
+  await assert.rejects(() => recipes.update('other-tenant', U, base.id, { notes: 'x' }), /not found/);
+});

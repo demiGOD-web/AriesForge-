@@ -66,12 +66,14 @@ export class ReceivablesService {
     return this.db.run(tenantId, async (tx) => {
       const c = await tx.customer.findFirst({ where: { tenantId, id: customerId }, select: { id: true, name: true, creditLimit: true } });
       if (!c) throw new NotFoundException('Customer not found');
-      const [sold, credited, paid] = await Promise.all([
+      const [sold, credited, paid, invoices] = await Promise.all([
         tx.salePayment.findMany({ where: { tenantId, method: 'ACCOUNT', sale: { customerId } }, select: { id: true, amount: true, sale: { select: { no: true, soldAt: true } } } }),
         tx.saleReturn.findMany({ where: { tenantId, refundMethod: 'ACCOUNT', sale: { customerId } }, select: { id: true, no: true, refundTotal: true, createdAt: true } }),
         tx.customerPayment.findMany({ where: { tenantId, customerId }, select: { id: true, no: true, amount: true, receivedAt: true, voidedAt: true } }),
+        tx.invoice.findMany({ where: { tenantId, status: { notIn: ['DRAFT', 'VOID'] }, customerId }, select: { id: true, invoiceNumber: true, baseTotal: true, issuedAt: true } }),
       ]);
       const all: Entry[] = [
+        ...invoices.map((x) => ({ id: x.id, at: x.issuedAt as Date, kind: 'SALE' as const, ref: x.invoiceNumber, amount: micro(x.baseTotal) })),
         ...sold.map((x) => ({ id: x.id, at: x.sale.soldAt, kind: 'SALE' as const, ref: x.sale.no, amount: micro(x.amount) })),
         ...credited.map((x) => ({ id: x.id, at: x.createdAt, kind: 'CREDIT_NOTE' as const, ref: x.no, amount: micro(x.refundTotal) })),
         ...paid.map((x) => ({ id: x.id, at: x.receivedAt, kind: 'PAYMENT' as const, ref: x.no, amount: micro(x.amount) })),
@@ -96,10 +98,11 @@ export class ReceivablesService {
         SELECT c."id", c."name", customer_account_balance(c."tenantId", c."id")::text AS "balance" FROM "Customer" c
         WHERE c."tenantId" = ${tenantId} AND customer_account_balance(c."tenantId", c."id") > 0 ORDER BY c."name", c."id" LIMIT 500`;
       const sold = owing.length ? await tx.salePayment.findMany({ where: { tenantId, method: 'ACCOUNT', sale: { customerId: { in: owing.map((o) => o.id) }, soldAt: { lte: at } } }, select: { amount: true, sale: { select: { customerId: true, soldAt: true } } } }) : [];
+      const billed = owing.length ? await tx.invoice.findMany({ where: { tenantId, status: { notIn: ['DRAFT', 'VOID'] }, customerId: { in: owing.map((o) => o.id) }, issuedAt: { lte: at } }, select: { customerId: true, baseTotal: true, issuedAt: true } }) : [];
       const totals = { current: 0n, days31to60: 0n, days61to90: 0n, over90: 0n, owed: 0n };
       const customers = owing.map((o) => {
         const bal = micro(o.balance);
-        const a = ageing(sold.filter((s) => s.sale.customerId === o.id).map((s) => ({ at: s.sale.soldAt, amount: micro(s.amount) })), bal, at);
+        const a = ageing(sold.filter((s) => s.sale.customerId === o.id).map((s) => ({ at: s.sale.soldAt, amount: micro(s.amount) })).concat(billed.filter((i) => i.customerId === o.id).map((i) => ({ at: i.issuedAt as Date, amount: micro(i.baseTotal) }))), bal, at);
         totals.current += a.current; totals.days31to60 += a.days31to60; totals.days61to90 += a.days61to90; totals.over90 += a.over90; totals.owed += bal;
         return { customerId: o.id, name: o.name, owed: fromMicro(bal), current: fromMicro(a.current), days31to60: fromMicro(a.days31to60), days61to90: fromMicro(a.days61to90), over90: fromMicro(a.over90) };
       });

@@ -28,7 +28,7 @@ const day = (n) => new Date(Date.now() + n * 86400000);
 function world() {
   const S = { moves: [], lots: [], pos: [], items: [], grns: [], grls: [], bills: [], counters: new Map(), warehouses: [{ id: 'w1', branchId: 'b1', isActive: true }],
     products: [{ id: 'flour', name: 'Flour', kind: 'MATERIAL', isActive: true, tracksLots: true, shelfLifeDays: 60 }, { id: 'sugar', name: 'Sugar', kind: 'MATERIAL', isActive: true, tracksLots: false, shelfLifeDays: null }],
-    supplier: { id: 's1', code: 'SUP-01', name: 'Mill', isActive: true } };
+    supplier: { id: 's1', code: 'SUP-01', name: 'Mill', isActive: true, reusesBatchCodes: false } };
   let n = 0; const id = (p) => p + ++n;
   const poView = (po) => po && ({ ...po, items: S.items.filter((i) => i.purchaseOrderId === po.id), supplier: S.supplier, receipts: S.grns.filter((g) => g.purchaseOrderId === po.id).map((g) => ({ ...g, lines: S.grls.filter((l) => l.receiptId === g.id) })) });
   const tx = {
@@ -39,7 +39,7 @@ function world() {
     productVariant: { findMany: async () => [] },
     supplier: { findFirst: async () => S.supplier, create: async ({ data }) => ({ id: id('s'), isActive: true, ...data }) },
     stockLot: {
-      findMany: async ({ where }) => S.lots.filter((l) => l.warehouseId === where.warehouseId && l.productId === where.productId && l.variantId === where.variantId && (!where.id || l.id === where.id)),
+      findMany: async ({ where }) => S.lots.filter((l) => (where.warehouseId === undefined || l.warehouseId === where.warehouseId) && (where.productId === undefined || l.productId === where.productId) && (where.variantId === undefined || l.variantId === where.variantId) && (!where.id || l.id === where.id) && (where.supplierRef === undefined || l.supplierRef === where.supplierRef) && (where.supplierLot === undefined || String(l.supplierLot || '').toLowerCase() === String(where.supplierLot.equals).toLowerCase()) && (where.parentId === undefined || l.parentId === where.parentId)),
       findFirst: async ({ where }) => S.lots.find((l) => l.id === where.id) || null,
       create: async ({ data }) => { const l = { id: id('lot'), quality: 'RELEASED', ...data }; S.lots.push(l); return l; },
     },
@@ -102,13 +102,35 @@ test('receiving in two deliveries: lots with supplier lot and expiry, order move
   assert.equal(w.S.lots[0].supplierLot, 'MILL-A1'); assert.equal(w.S.lots[0].supplierRef, 'SUP-01'); assert.equal(w.S.lots[0].sourceRef, 'PO-00001'); assert.equal(w.S.lots[0].source, 'RECEIPT');
   assert.equal(w.S.moves[0].unitCost.toString(), '6', 'cost is price times the order exchange rate (4 x 1.5)');
   assert.equal(w.balance('sugar'), 0, 'the sugar line was not part of this delivery');
-  await assert.rejects(w.svc.receiveGoods('t', 'u', 'po1', { warehouseId: 'w1', lines: [{ itemId: 'i1', quantity: 7 }] }), /only 6 still outstanding/);
+  await assert.rejects(w.svc.receiveGoods('t', 'u', 'po1', { warehouseId: 'w1', lines: [{ itemId: 'i1', quantity: 7, supplierLot: 'MILL-A1', expiryAt: day(30).toISOString() }] }), /only 6 still outstanding/);
   assert.equal(w.S.grns.length, 1, 'a refused delivery leaves no receipt behind');
-  const second = await w.svc.receiveGoods('t', 'u', 'po1', { warehouseId: 'w1' });
+  const second = await w.svc.receiveGoods('t', 'u', 'po1', { warehouseId: 'w1', lines: [{ itemId: 'i1', quantity: 6, supplierLot: 'MILL-A1', expiryAt: day(30).toISOString() }, { itemId: 'i2', quantity: 30 }] });
   assert.equal(second.status, 'RECEIVED'); assert.equal(w.balance('flour'), 10); assert.equal(w.balance('sugar'), 30);
   const lot2 = w.S.lots[1];
   assert.ok(lot2.expiryAt, 'second lot took its expiry from the 60-day shelf life');
   await assert.rejects(w.svc.receiveGoods('t', 'u', 'po1', { warehouseId: 'w1' }), /approved before receiving/);
+});
+
+test('legacy supplier batch parity: inconsistent expiry is blocked before any receipt is posted', async () => {
+  const w = world(); w.addPo();
+  await w.svc.receiveGoods('t', 'u', 'po1', { warehouseId: 'w1', lines: [{ itemId: 'i1', quantity: 2, expiryAt: day(30).toISOString(), supplierLot: '  MILL  A1 ' }] });
+  await assert.rejects(w.svc.receiveGoods('t', 'u', 'po1', { warehouseId: 'w1', lines: [{ itemId: 'i1', quantity: 2, expiryAt: day(45).toISOString(), supplierLot: 'mill a1' }] }), /One batch has one expiry date/);
+  assert.equal(w.S.grns.length, 1, 'invalid second receipt creates no GRN');
+  assert.equal(w.S.lots.length, 1, 'invalid second receipt creates no lot');
+});
+
+test('supplier explicitly configured to reuse batch codes may use a new expiry, with a warning', async () => {
+  const w = world(); w.addPo(); w.S.supplier.reusesBatchCodes = true;
+  await w.svc.receiveGoods('t', 'u', 'po1', { warehouseId: 'w1', lines: [{ itemId: 'i1', quantity: 2, expiryAt: day(30).toISOString(), supplierLot: 'MILL-A1' }] });
+  const result = await w.svc.receiveGoods('t', 'u', 'po1', { warehouseId: 'w1', lines: [{ itemId: 'i1', quantity: 2, expiryAt: day(45).toISOString(), supplierLot: 'mill-a1' }] });
+  assert.equal(w.S.lots.length, 2);
+  assert.ok(result.receiptWarnings.some((x) => x.kind === 'supplier-code-reuse'));
+});
+
+test('tracked receipt requires supplier batch and explicit expiry when shelf life is not configured', async () => {
+  const w = world(); w.addPo(); w.S.products[0].shelfLifeDays = null;
+  await assert.rejects(w.svc.receiveGoods('t', 'u', 'po1', { warehouseId: 'w1', lines: [{ itemId: 'i1', quantity: 1 }] }), /supplier batch number/);
+  await assert.rejects(w.svc.receiveGoods('t', 'u', 'po1', { warehouseId: 'w1', lines: [{ itemId: 'i1', quantity: 1, supplierLot: 'A-1' }] }), /expiry date/);
 });
 
 test('receiving needs an approved order, a warehouse of the order branch, and lines of this order', async () => {
@@ -133,7 +155,7 @@ test('cancel only before anything arrives; close short only when part delivered'
 
 test('match: ordered against received against billed', async () => {
   const w = world(); w.addPo();
-  await w.svc.receiveGoods('t', 'u', 'po1', { warehouseId: 'w1', lines: [{ itemId: 'i1', quantity: 5 }] }); // 5 x 4 = 20 received
+  await w.svc.receiveGoods('t', 'u', 'po1', { warehouseId: 'w1', lines: [{ itemId: 'i1', quantity: 5, supplierLot: 'MILL-A1', expiryAt: day(30).toISOString() }] }); // 5 x 4 = 20 received
   w.S.bills.push({ id: 'b1', purchaseOrderId: 'po1', invoiceNumber: 'INV-1', total: new Dec('20'), currencyCode: 'USD', status: 'APPROVED' });
   let m = await w.svc.match('t', 'po1');
   assert.equal(m.receivedValue.toString(), '20'); assert.equal(m.billedTotal.toString(), '20'); assert.equal(m.overBilled, false);
@@ -154,8 +176,8 @@ test('creating an order: number from the series, lines saved as plain rows with 
 
 test('supplier gets the next SUP- code; PO number is generated when not given', async () => {
   const w = world();
-  const s = await w.svc.createSupplier('t', 'u', { name: ' Mill ' });
-  assert.equal(s.code, 'SUP-01'); assert.equal(s.name, 'Mill');
+  const s = await w.svc.createSupplier('t', 'u', { name: ' Mill ', reusesBatchCodes: true });
+  assert.equal(s.code, 'SUP-01'); assert.equal(s.name, 'Mill'); assert.equal(s.reusesBatchCodes, true);
 });
 
 test('routes: purchasing writes are role-limited and receipts cannot be edited', () => {

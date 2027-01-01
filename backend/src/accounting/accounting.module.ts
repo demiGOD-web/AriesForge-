@@ -12,5 +12,5 @@ import { AccountingReportsService } from './reports.service';
   imports: [NumberingModule],
   controllers: [AccountingController, AccountingSetupController, AccountingPostingsController, AccountingLedgerController, AccountingReportsController],
   providers: [AccountingService, AccountingSetupService, PostingService, LedgerService, AccountingReportsService, RolesGuard],
-  exports: [AccountingService],
+  exports: [AccountingService, PostingService],
 }) export class AccountingModule {}

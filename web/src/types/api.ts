@@ -170,6 +170,7 @@ export interface Supplier {
   countryCode?: string | null;
   address?: string | null;
   paymentTermsDays?: number | null;
+  reusesBatchCodes?: boolean;
   isActive?: boolean;
 }
 
@@ -180,6 +181,7 @@ export interface CreateSupplierInput {
   countryCode?: string;
   address?: string;
   paymentTermsDays?: number;
+  reusesBatchCodes?: boolean;
 }
 
 export type PurchaseOrderStatus =
@@ -263,6 +265,13 @@ export interface RecipeCost {
   materialsWithoutCost?: string[];
 }
 
+export interface RecipePreview {
+  recipeId: string;
+  outputQty: string;
+  materials: Array<{ materialId: string; sku: string; name: string; unit?: string | null; qty: string; unitCost: string | null; lineCost: string }>;
+  cost: RecipeCost;
+}
+
 export interface Recipe {
   id: string;
   kind: RecipeKind;
@@ -271,6 +280,7 @@ export interface Recipe {
   product?: { id: string; sku?: string; name: string; unit?: string | null } | null;
   name?: string | null;
   unit?: string | null;
+  variant?: { id: string; label: string } | null;
   batchQty: number | string;
   otherCost?: number | string;
   notes?: string | null;
@@ -302,6 +312,7 @@ export interface UpdateRecipeInput {
   otherCost?: number;
   notes?: string;
   isActive?: boolean;
+  lines?: CreateRecipeInput['lines'];
 }
 
 export interface ProductionSuggestLine {
@@ -334,6 +345,9 @@ export interface ProductionRun {
   variantId?: string | null;
   recipeId?: string | null;
   qtyOut: number | string;
+  plannedQty?: number | string | null;
+  rejectedQty?: number | string;
+  lines?: Array<{ materialId: string; plannedQty: string; actualQty: string; unitCost: string; material?: { name: string; unit?: string | null } }>;
   materialCost?: number | string;
   otherCost?: number | string;
   totalCost?: number | string;
@@ -345,10 +359,13 @@ export interface ProductionRun {
 }
 
 export interface CreateProductionRunInput {
+  planId?: string;
   warehouseId: string;
   productId: string;
   variantId?: string;
   qtyOut: number;
+  plannedQty?: number;
+  rejectedQty?: number;
   lines?: Array<{ materialId: string; qty: number }>;
   notes?: string;
   producedAt?: string;
@@ -503,3 +520,39 @@ export interface QualityAttention {
 }
 
 
+
+export type PlanStatus = 'DRAFT' | 'PLANNED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
+
+export interface PlanMaterial { materialId: string; name: string; unit: string; need: string; available: string; shortage: string }
+
+export interface ProductionPlan {
+  id: string;
+  no: string;
+  status: PlanStatus;
+  dueDate: string;
+  notes: string | null;
+  warehouse: { id: string; code: string; name: string };
+  product: { id: string; name: string; unit: string | null };
+  variant: { id: string; label: string } | null;
+  qty: string;
+  madeQty: string;
+  runCount: number;
+  hasRecipe: boolean;
+  recipeError: string | null;
+  materials: PlanMaterial[];
+}
+
+export interface PlanOverview { plans: ProductionPlan[]; combined: Array<PlanMaterial & { warehouseId: string; warehouseName: string }> }
+
+export interface ConsumptionReport {
+  runCount: number;
+  rows: Array<{
+    materialId: string; name: string; unit: string; warehouseId: string; warehouseName: string;
+    usedQty: string; plannedQty: string; cost: string; plannedCost: string; previousQty: string; previousCost: string;
+    runIds: string[]; days: number[];
+  }>;
+}
+
+export interface YieldReport {
+  rows: Array<{ key: string; productId: string; name: string; runs: number; unplannedRuns: number; plannedQty: string; goodQty: string; goodOfPlannedQty: string; rejectedQty: string }>;
+}

@@ -11,12 +11,31 @@ const D = (n: number | string | bigint) => new Prisma.Decimal(typeof n === 'bigi
 export class RecipesService {
   constructor(private readonly db: TenantPrismaService) {}
 
+  /** Each row carries the cost of one batch. A row that cannot be costed (broken sub-recipe chain) is returned without one. */
   list(tenantId: string, q: ListRecipesDto = {}) {
-    return this.db.run(tenantId, (tx) => tx.recipe.findMany({
+    return this.db.run(tenantId, async (tx) => {
+      const rows = await tx.recipe.findMany({
       where: { tenantId, ...(q.includeInactive === 'true' ? {} : { isActive: true }), ...(q.kind ? { kind: q.kind } : {}), ...(q.productId ? { productId: q.productId } : {}) },
       include: { product: { select: { id: true, sku: true, name: true } }, variant: { select: { id: true, label: true } }, _count: { select: { lines: true } } },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: 1000,
-    }));
+      });
+      const graph = await this.loadGraph(tx, tenantId, rows.map((r) => r.id));
+      const needs = new Map<string, Map<string, bigint>>();
+      for (const r of rows) {
+        try { needs.set(r.id, flatten(graph, r.id, micro(r.batchQty))); } catch { /* left without a cost */ }
+      }
+      const ids = [...new Set([...needs.values()].flatMap((n) => [...n.keys()]))];
+      const items = ids.length ? await tx.product.findMany({ where: { tenantId, id: { in: ids } }, select: { id: true, costPrice: true } }) : [];
+      const costs = new Map(items.map((i) => [i.id, i.costPrice === null ? null : micro(i.costPrice)] as [string, bigint | null]));
+      return rows.map((r) => {
+        const need = needs.get(r.id);
+        if (!need) return r;
+        const material = costOf(need, costs);
+        const other = this.otherCostFor(graph, r.id, micro(r.batchQty));
+        const total = material.total + other;
+        return { ...r, cost: { materialCost: fromMicro(material.total), otherCost: fromMicro(other), totalCost: fromMicro(total), unitCost: fromMicro(mulDiv(total, 1_000_000n, micro(r.batchQty))), materialsWithoutCost: material.missing } };
+      });
+    });
   }
 
   /** One recipe with its lines, the materials it needs for one batch (sub-recipes broken down) and what a batch costs. */
@@ -39,8 +58,10 @@ export class RecipesService {
         const costs = new Map(items.map((i) => [i.id, i.costPrice === null ? null : micro(i.costPrice)] as [string, bigint | null]));
         const c = costOf(need, costs); materialCost = c.total; missing = c.missing;
         perBatch = items.map((i) => ({ materialId: i.id, sku: i.sku, name: i.name, unit: i.unit, qty: fromMicro(need.get(i.id) ?? 0n), unitCost: i.costPrice === null ? null : i.costPrice.toString() }));
-      } catch { /* a broken chain is reported by the empty list; editing the lines fixes it */ }
-      const other = micro(r.otherCost); const total = materialCost + other;
+      } catch (e) {
+        throw new BadRequestException(`Recipe costing could not be calculated: ${(e as Error).message}`);
+      }
+      const other = this.otherCostFor(graph, id, micro(r.batchQty)); const total = materialCost + other;
       return { ...r, perBatch, cost: { materialCost: fromMicro(materialCost), otherCost: fromMicro(other), totalCost: fromMicro(total), unitCost: fromMicro(mulDiv(total, 1_000_000n, micro(r.batchQty))), materialsWithoutCost: missing } };
     });
   }
@@ -82,6 +103,12 @@ export class RecipesService {
         const users = await tx.recipeLine.count({ where: { tenantId, componentId: id, recipe: { isActive: true } } });
         if (users > 0) throw new ConflictException(`This sub-recipe is used by ${users} active recipe line(s). Remove it from them first.`);
       }
+      // Parent recipes hold quantities in this unit, so changing it would silently change what they mean.
+      if (dto.unit !== undefined && dto.unit.trim() !== cur.unit) {
+        const users = await tx.recipeLine.count({ where: { tenantId, componentId: id } });
+        if (users > 0) throw new ConflictException(`The unit cannot change while ${users} recipe line(s) use this sub-recipe.`);
+      }
+      if (dto.lines) await this.writeLines(tx, tenantId, id, dto.batchQty === undefined ? micro(cur.batchQty) : micro(dto.batchQty), dto.lines);
       return tx.recipe.update({ where: { id }, data: { name: dto.name?.trim(), unit: dto.unit?.trim(), batchQty: dto.batchQty === undefined ? undefined : D(dto.batchQty), otherCost: dto.otherCost === undefined ? undefined : D(dto.otherCost), notes: dto.notes, isActive: dto.isActive } });
     }, { action: 'RECIPE_UPDATED', entityType: 'Recipe', entityId: (r) => r.id, metadata: () => ({ changedFields: Object.keys(dto).filter((k) => (dto as Record<string, unknown>)[k] !== undefined) }) });
   }
@@ -91,15 +118,62 @@ export class RecipesService {
     return this.db.runAudited(tenantId, userId, async (tx) => {
       const cur = await tx.recipe.findFirst({ where: { tenantId, id } });
       if (!cur) throw new NotFoundException('Recipe not found');
-      const lines = await this.checkLines(tx, tenantId, dto.lines);
-      // A loop through sub-recipes (A uses B uses A) is refused before anything is written.
-      const graph = await this.loadGraph(tx, tenantId, lines.map((l) => l.componentId).filter((x): x is string => !!x));
-      graph.set(id, { id, batchQty: micro(cur.batchQty), lines: lines.map((l) => ({ materialId: l.materialId ?? null, componentId: l.componentId ?? null, qty: micro(l.qty) })) });
-      try { flatten(graph, id, micro(cur.batchQty)); } catch (e) { throw new BadRequestException((e as Error).message); }
-      await tx.recipeLine.deleteMany({ where: { tenantId, recipeId: id } });
-      await tx.recipeLine.createMany({ data: lines.map((l, i) => ({ tenantId, recipeId: id, materialId: l.materialId ?? null, componentId: l.componentId ?? null, qty: D(l.qty), sortOrder: i })) });
+      await this.writeLines(tx, tenantId, id, micro(cur.batchQty), dto.lines);
       return tx.recipe.update({ where: { id }, data: { updatedAt: new Date() } });
     }, { action: 'RECIPE_LINES_REPLACED', entityType: 'Recipe', entityId: (r) => r.id, metadata: () => ({ lines: dto.lines.length }) });
+  }
+
+
+  private async writeLines(tx: Prisma.TransactionClient, tenantId: string, id: string, batchQty: bigint, input: RecipeLineDto[]) {
+    const lines = await this.checkLines(tx, tenantId, input);
+    // A loop through sub-recipes (A uses B uses A) is refused before anything is written.
+    const graph = await this.loadGraph(tx, tenantId, lines.map((l) => l.componentId).filter((x): x is string => !!x));
+    graph.set(id, { id, batchQty, lines: lines.map((l) => ({ materialId: l.materialId ?? null, componentId: l.componentId ?? null, qty: micro(l.qty) })) });
+    try { flatten(graph, id, batchQty); } catch (e) { throw new BadRequestException((e as Error).message); }
+    await tx.recipeLine.deleteMany({ where: { tenantId, recipeId: id } });
+    await tx.recipeLine.createMany({ data: lines.map((l, i) => ({ tenantId, recipeId: id, materialId: l.materialId ?? null, componentId: l.componentId ?? null, qty: D(l.qty), sortOrder: i })) });
+  }
+
+  /** Preview the ingredient requirement and cost for a requested output quantity.
+   * Mirrors the legacy recipe scaling rule: ingredient quantities scale by output / batch yield,
+   * and nested recipe overhead follows the same factor at every level.
+   */
+  async preview(tenantId: string, id: string, outputQtyInput: number) {
+    if (!Number.isFinite(outputQtyInput) || outputQtyInput <= 0) throw new BadRequestException('Output quantity must be greater than zero');
+    return this.db.run(tenantId, async (tx) => {
+      const recipe = await tx.recipe.findFirst({ where: { tenantId, id }, select: { id: true, batchQty: true } });
+      if (!recipe) throw new NotFoundException('Recipe not found');
+      const outputQty = micro(outputQtyInput);
+      const graph = await this.loadGraph(tx, tenantId, [id]);
+      let required: Map<string, bigint>;
+      try { required = flatten(graph, id, outputQty); }
+      catch (e) { throw new BadRequestException((e as Error).message); }
+      const items = required.size ? await tx.product.findMany({
+        where: { tenantId, id: { in: [...required.keys()] } },
+        select: { id: true, sku: true, name: true, unit: true, costPrice: true },
+      }) : [];
+      const costs = new Map(items.map((item) => [item.id, item.costPrice === null ? null : micro(item.costPrice)] as [string, bigint | null]));
+      const material = costOf(required, costs);
+      const other = this.otherCostFor(graph, id, outputQty);
+      const total = material.total + other;
+      return {
+        recipeId: id, outputQty: fromMicro(outputQty),
+        materials: items.map((item) => ({ materialId: item.id, sku: item.sku, name: item.name, unit: item.unit, qty: fromMicro(required.get(item.id) ?? 0n), unitCost: item.costPrice?.toString() ?? null, lineCost: fromMicro(mulDiv(required.get(item.id) ?? 0n, costs.get(item.id) ?? 0n, 1_000_000n)) })),
+        cost: { materialCost: fromMicro(material.total), otherCost: fromMicro(other), totalCost: fromMicro(total), unitCost: fromMicro(mulDiv(total, 1_000_000n, outputQty)), materialsWithoutCost: material.missing },
+      };
+    });
+  }
+
+  /** Include labour/gas/other cost entered on every nested recipe, not just the root. */
+  private otherCostFor(graph: Map<string, MicroRecipe>, id: string, outputQty: bigint, depth = 0): bigint {
+    if (depth > 6) throw new BadRequestException('Sub-recipes are nested more than 6 levels deep');
+    const recipe = graph.get(id);
+    if (!recipe || recipe.batchQty <= 0n) throw new BadRequestException('A recipe in the chain was not found or has an invalid batch yield');
+    let total = mulDiv(recipe.otherCost ?? 0n, outputQty, recipe.batchQty);
+    for (const line of recipe.lines) {
+      if (line.componentId) total += this.otherCostFor(graph, line.componentId, mulDiv(line.qty, outputQty, recipe.batchQty), depth + 1);
+    }
+    return total;
   }
 
   /** Loads the recipes reachable from the given ids through sub-recipe lines (bounded). */
@@ -110,7 +184,7 @@ export class RecipesService {
       const rows = await tx.recipe.findMany({ where: { tenantId, id: { in: frontier } }, include: { lines: true } });
       frontier = [];
       for (const r of rows) {
-        graph.set(r.id, { id: r.id, batchQty: micro(r.batchQty), lines: r.lines.map((l) => ({ materialId: l.materialId, componentId: l.componentId, qty: micro(l.qty) })) });
+        graph.set(r.id, { id: r.id, batchQty: micro(r.batchQty), otherCost: micro(r.otherCost), lines: r.lines.map((l) => ({ materialId: l.materialId, componentId: l.componentId, qty: micro(l.qty) })) });
         for (const l of r.lines) if (l.componentId && !graph.has(l.componentId)) frontier.push(l.componentId);
       }
       frontier = [...new Set(frontier)];

@@ -14,6 +14,7 @@ import { RecipesService } from './recipes.service';
 export class RecipesController {
   constructor(private readonly service: RecipesService) {}
   @Get() @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MANAGER, UserRole.ACCOUNTANT) list(@CurrentPrincipal() p: TenantPrincipal, @Query() q: ListRecipesDto) { return this.service.list(p.tenantId, q); }
+  @Get(':id/preview') @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MANAGER, UserRole.ACCOUNTANT) preview(@CurrentPrincipal() p: TenantPrincipal, @Param('id') id: string, @Query('outputQty') outputQty: string) { return this.service.preview(p.tenantId, id, Number(outputQty)); }
   @Get(':id') @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MANAGER, UserRole.ACCOUNTANT) get(@CurrentPrincipal() p: TenantPrincipal, @Param('id') id: string) { return this.service.get(p.tenantId, id); }
   @Post() @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.ACCOUNTANT) create(@CurrentPrincipal() p: TenantPrincipal, @Body() dto: CreateRecipeDto) { return this.service.create(p.tenantId, p.userId, dto); }
   @Patch(':id') @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.ACCOUNTANT) update(@CurrentPrincipal() p: TenantPrincipal, @Param('id') id: string, @Body() dto: UpdateRecipeDto) { return this.service.update(p.tenantId, p.userId, id, dto); }

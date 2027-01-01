@@ -9,7 +9,7 @@ export const E12 = 1_000_000_000_000n;
 export type Role =
   | 'CASH' | 'CARD_CLEARING' | 'TRANSFER_CLEARING' | 'MOBILE_CLEARING' | 'OTHER_CLEARING' | 'CASH_IN_TRANSIT' | 'INVENTORY'
   | 'GOODS_RECEIVED_NOT_INVOICED' | 'SALES_TAX_PAYABLE' | 'SALES_REVENUE' | 'COST_OF_GOODS_SOLD' | 'CASH_OVER_SHORT' | 'TILL_EXPENSE' | 'RETAINED_EARNINGS'
-  | 'BANK' | 'ACCOUNTS_RECEIVABLE' | 'ACCOUNTS_PAYABLE' | 'PURCHASE_TAX_RECEIVABLE' | 'STOCK_ADJUSTMENT_EXPENSE' | 'PRODUCTION_OVERHEAD_ABSORBED' | 'PAYROLL_EXPENSE' | 'SALARIES_PAYABLE' | 'PAYROLL_LIABILITIES' | 'FX_GAIN_LOSS';
+  | 'BANK' | 'ACCOUNTS_RECEIVABLE' | 'ACCOUNTS_PAYABLE' | 'PURCHASE_TAX_RECEIVABLE' | 'STOCK_ADJUSTMENT_EXPENSE' | 'PRODUCTION_OVERHEAD_ABSORBED' | 'PAYROLL_EXPENSE' | 'SALARIES_PAYABLE' | 'PAYROLL_LIABILITIES' | 'FX_GAIN_LOSS' | 'FUEL_EXPENSE' | 'OWNER_FUNDS';
 export const METHOD_ROLE: Record<Method, Role> = { CASH: 'CASH', CARD: 'CARD_CLEARING', TRANSFER: 'TRANSFER_CLEARING', MOBILE: 'MOBILE_CLEARING', OTHER: 'OTHER_CLEARING', ACCOUNT: 'ACCOUNTS_RECEIVABLE' };
 /** A role has no account yet. The service turns it into a message that says which one to set up. */
 export class MissingRole extends Error { constructor(readonly role: Role) { super(`No account is set for ${role}`); } }
@@ -173,6 +173,14 @@ export function planOverhead(amount: bigint, accounts: Partial<Record<Role, stri
   return done(l);
 }
 
+/** Where the money for a fuel purchase came from, as recorded on the entry. */
+export const FUEL_PAID_WITH: Record<string, Role> = { cash: 'CASH', bank: 'BANK', owner: 'OWNER_FUNDS' };
+export function planFuel(amount: bigint, paidWith: Role, accounts: Partial<Record<Role, string>>): Plan {
+  const l = new Ledger(accounts);
+  if (amount > 0n) { l.add('FUEL_EXPENSE', amount, 0n, 'Fuel and transport'); l.add(paidWith, 0n, amount, 'Fuel and transport'); }
+  return done(l);
+}
+
 /** Reversal lines: every debit becomes a credit and the other way round. */
 export function swapLines<T extends { debit: bigint; credit: bigint }>(lines: T[]): T[] { return lines.map(x => ({ ...x, debit: x.credit, credit: x.debit })); }
 
@@ -190,5 +198,14 @@ export function planCustomerPayment(p: { method: Method; amount: bigint }, accou
   if (p.amount <= 0n) return done(l);
   l.add(p.method === 'TRANSFER' ? 'BANK' : METHOD_ROLE[p.method], p.amount, 0n, 'Received from the customer');
   l.add('ACCOUNTS_RECEIVABLE', 0n, p.amount, 'Paid by the customer');
+  return done(l);
+}
+
+export function planInvoice(i: { net: bigint; tax: bigint }, accounts: Partial<Record<Role, string>>): Plan {
+  const l = new Ledger(accounts);
+  if (i.net + i.tax <= 0n) return done(l);
+  l.add('ACCOUNTS_RECEIVABLE', i.net + i.tax, 0n, 'Invoiced to the customer');
+  l.add('SALES_REVENUE', 0n, i.net, 'Sales');
+  if (i.tax > 0n) l.add('SALES_TAX_PAYABLE', 0n, i.tax, 'Sales tax charged');
   return done(l);
 }
