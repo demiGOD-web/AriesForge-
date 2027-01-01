@@ -123,7 +123,7 @@ export function RegisterPage({ id }: { id: keyof typeof REGISTERS }) {
   const register = REGISTERS[id];
   return (
     <div>
-      <div className="page-header"><div><h1 className="page-title">{register.title}</h1>{register.tables.some((t) => t.actions) ? null : <p className="page-subtitle">Read only.</p>}</div></div>
+      <div className="page-header"><div><h1 className="page-title">{register.title}</h1>{(register.tables as Table[]).some((t) => t.actions) ? null : <p className="page-subtitle">Read only.</p>}</div></div>
       {register.tables.map((table) => <RegisterTable key={`${id}-${table.title}`} table={table} />)}
     </div>
   );
