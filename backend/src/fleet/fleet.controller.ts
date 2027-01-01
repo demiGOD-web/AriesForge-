@@ -45,7 +45,7 @@ export class FleetController {
   @Post('deliveries/:id/cancel') @Roles(...SETUP) cancel(@CurrentPrincipal() p: TenantPrincipal, @Param('id') id: string, @Body() dto: CancelDto) { return this.fleet.cancelDelivery(p, id, dto); }
 
   @Get('fuel-logs') @Roles(...ALL) async fuelLogs(@CurrentPrincipal() p: TenantPrincipal, @Query() q: FuelQueryDto) {
-    const rows: Array<{ id: string }> = await this.fleet.fuelLogs(p.tenantId, q);
+    const rows = (await this.fleet.fuelLogs(p.tenantId, q)) as Array<{ id: string }>;
     const booked = await this.postings.fuelJournals(p.tenantId, rows.map((r) => r.id));
     return rows.map((r) => ({ ...r, journalNumber: booked.get(r.id) ?? null }));
   }

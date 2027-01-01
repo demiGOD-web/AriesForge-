@@ -4,7 +4,7 @@ import { TenantPrismaService } from '../database/tenant-prisma.service';
 import { DocumentNumberService } from '../numbering/document-number.service';
 import { StockLedgerService } from '../inventory/stock-ledger.service';
 import { assignedPlaces } from '../sales/sales-context';
-import type { TenantPrincipal } from '../common/interfaces/principal.interface';
+import type { TenantPrincipal } from '../common/tenant-context/tenant-principal';
 import type { RaiseRejectionDto } from './rejections.dto';
 
 const WITH_NAMES = { warehouse: { select: { name: true } }, product: { select: { name: true } } };
