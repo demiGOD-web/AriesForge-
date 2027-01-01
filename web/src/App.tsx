@@ -68,6 +68,7 @@ function AppRoutes() {
         <Route path="/accounting" element={<AccountingPage />} />
         {(Object.keys(REGISTERS) as Array<keyof typeof REGISTERS>).map((id) => <Route key={id} path={`/${id}`} element={<RegisterPage id={id} />} />)}
         <Route path="/fuel" element={<FuelPage />} />
+        <Route path="/supplier-invoices" element={<PurchaseOrdersPage key="invoices" invoicesOnly />} />
         <Route path="/screen/:slug" element={<NotPortedPage />} />
         <Route path="/users" element={<UsersPage />} />
         <Route path="/settings" element={<SettingsPage />} />

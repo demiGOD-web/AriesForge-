@@ -241,7 +241,7 @@ export interface SupplierBill {
   invoiceNumber: string; supplierReference?: string | null; invoiceDate: string; dueDate?: string | null;
   currencyCode: string; subtotal: number | string; taxAmount: number | string; total: number | string;
   amountPaid: number | string; status: 'DRAFT' | 'APPROVED' | 'PARTIALLY_PAID' | 'PAID' | 'VOID';
-  createdAt?: string; payments?: Array<{ id: string; paymentReference: string; paymentDate: string; amount: number | string }>;
+  createdAt?: string; createdBy?: string; payments?: Array<{ id: string; paymentReference: string; paymentDate: string; amount: number | string }>;
 }
 export interface CreateSupplierBillInput { supplierId: string; purchaseOrderId?: string; invoiceNumber: string; supplierReference?: string; invoiceDate: string; dueDate?: string; currencyCode?: string; subtotal: number; taxAmount?: number }
 export interface PurchaseOrderMatch { purchaseOrderId: string; orderNumber: string; currencyCode: string; status: string; orderedTotal: number | string; receivedValue: number | string; billedTotal: number | string; billedNotYetReceived: number | string; receivedNotYetBilled: number | string; overBilled: boolean; otherCurrencyBills?: Array<{ id: string; invoiceNumber: string; total: number | string; currencyCode: string; status: string }>; lines: Array<{ itemId: string; productName: string; ordered: number | string; received: number | string; outstanding: number | string; receivedValue: number | string }>; bills: Array<{ id: string; invoiceNumber: string; total: number | string; currencyCode: string; status: string }> }

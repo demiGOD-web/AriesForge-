@@ -69,7 +69,7 @@ function useClock() {
 
 const FINANCE = ['OWNER', 'ADMIN', 'ACCOUNTANT'];
 const BACK_OFFICE = ['OWNER', 'ADMIN', 'MANAGER', 'ACCOUNTANT'];
-const ROLE_ONLY: Record<string, string[]> = { '/planning': BACK_OFFICE, '/yield': BACK_OFFICE, '/consumption': BACK_OFFICE, '/accounting': FINANCE, '/banking': FINANCE, '/customers': BACK_OFFICE, '/invoices': BACK_OFFICE, '/inventory': BACK_OFFICE, '/purchase-orders': BACK_OFFICE, '/users': ['OWNER', 'ADMIN', 'MANAGER'] };
+const ROLE_ONLY: Record<string, string[]> = { '/planning': BACK_OFFICE, '/yield': BACK_OFFICE, '/consumption': BACK_OFFICE, '/accounting': FINANCE, '/banking': FINANCE, '/customers': BACK_OFFICE, '/invoices': BACK_OFFICE, '/inventory': BACK_OFFICE, '/purchase-orders': BACK_OFFICE, '/users': ['OWNER', 'ADMIN', 'MANAGER'], '/supplier-invoices': FINANCE };
 
 export function Layout() {
   const [navFilter, setNavFilter] = useState('');
@@ -256,7 +256,7 @@ export function Layout() {
   const query = navFilter.trim().toLowerCase();
   const menu = DEPARTMENTS.map((d) => ({
     name: d.name,
-    screens: d.screens.filter((s) => (!s.to || allowed.some((it) => it.to === s.to)) && (d.name.toLowerCase().includes(query) || s.label.toLowerCase().includes(query))),
+    screens: d.screens.filter((s) => (!s.to || !ROLE_ONLY[s.to] || ROLE_ONLY[s.to].includes(user?.role || '')) && (d.name.toLowerCase().includes(query) || s.label.toLowerCase().includes(query))),
   })).filter((d) => d.screens.length > 0);
 
   // ---- Classic layout (sidebar + topbar + workspace) ----
