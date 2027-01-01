@@ -3,7 +3,7 @@ import { Prisma, UserRole } from '@prisma/client';
 import { IsBoolean, IsString, Length, Matches } from 'class-validator';
 import { CurrentPrincipal } from '../common/decorators/current-principal.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
-import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { TenantGuard } from '../common/guards/tenant.guard';
 import { TenantPrincipal } from '../common/tenant-context/tenant-principal';

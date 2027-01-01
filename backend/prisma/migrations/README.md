@@ -132,3 +132,5 @@ A database created earlier needs the baseline's new statements copied in by hand
 **Rejections.** The baseline now also creates table `Rejection` (with its indexes, checks and foreign keys). On an existing database, copy those statements from the end of `0000_baseline/migration.sql`, then re-run the RLS template.
 
 **Production yield.** `ProductionRun` gained `plannedQty` (nullable) and `rejectedQty` (default 0) in the baseline. Add both by hand to an existing database.
+
+**Production departments.** The baseline also creates table `ProductionDepartment`. On an existing database, copy its statements from the end of `0000_baseline/migration.sql`, then re-run the RLS template and role files.
